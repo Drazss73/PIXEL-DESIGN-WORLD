@@ -1,0 +1,3061 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PIXEL DESIGN WORLD — Game Edukasi DKV 3D</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts: Press Start 2P (Voxel Header) & Plus Jakarta Sans (Clean Modern DKV UI) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Press+Start+2P&family=Playfair+Display:wght@700;800&family=Bebas+Neue&family=JetBrains+Mono:wght@600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --voxel-green: #52a435;
+      --voxel-green-dark: #3b7a24;
+      --voxel-dirt: #79553a;
+      --voxel-stone: #7d7d7d;
+      --dkv-indigo: #4f46e5;
+      --dkv-amber: #f59e0b;
+    }
+
+    * {
+      box-sizing: border-box;
+      user-select: none;
+    }
+
+    input, textarea, select {
+      user-select: text;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      overflow: hidden;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      background-color: #1e293b;
+      color: #f8fafc;
+    }
+
+    .font-pixel {
+      font-family: 'Press Start 2P', monospace;
+      letter-spacing: 0.04em;
+    }
+
+    /* Minecraft-style 3D Beveled Voxel Button */
+    .voxel-btn {
+      position: relative;
+      border: 3px solid #18181b;
+      box-shadow: inset 0 4px 0 rgba(255, 255, 255, 0.35), inset 0 -4px 0 rgba(0, 0, 0, 0.35), 0 4px 0 #18181b;
+      transition: transform 0.08s ease, filter 0.12s ease;
+      cursor: pointer;
+    }
+    .voxel-btn:hover:not(:disabled) {
+      filter: brightness(1.08);
+      transform: translateY(-1px);
+    }
+    .voxel-btn:active:not(:disabled) {
+      transform: translateY(3px);
+      box-shadow: inset 0 2px 0 rgba(255, 255, 255, 0.25), inset 0 -2px 0 rgba(0, 0, 0, 0.25), 0 1px 0 #18181b;
+    }
+    .voxel-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .voxel-card {
+      background: rgba(15, 23, 42, 0.90);
+      backdrop-filter: blur(12px);
+      border: 3px solid #334155;
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5), inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #475569;
+      border-radius: 999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #64748b;
+    }
+
+    /* 3D World Building Floating Labels */
+    .world-label {
+      position: absolute;
+      transform: translate(-50%, -100%);
+      pointer-events: none;
+      padding: 4px 10px;
+      border-radius: 8px;
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+      border: 2px solid #0f172a;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.45);
+      transition: opacity 0.15s ease;
+    }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-6px); }
+    }
+    .animate-float {
+      animation: floatSlow 3s ease-in-out infinite;
+    }
+
+    /* Confetti canvas overlay */
+    #confetti-canvas {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 90;
+    }
+  </style>
+</head>
+<body class="w-screen h-screen overflow-hidden relative">
+
+  <!-- 3D VOXEL WORLD CANVAS -->
+  <div id="three-container" class="fixed inset-0 w-full h-full z-0"></div>
+
+  <!-- 3D BUILDING FLOATING LABELS LAYER -->
+  <div id="world-labels-layer" class="fixed inset-0 pointer-events-none z-10 overflow-hidden"></div>
+
+  <!-- CELEBRATION CONFETTI LAYER -->
+  <canvas id="confetti-canvas"></canvas>
+
+  <!-- TOP HUD BAR (Visible during active gameplay states) -->
+  <header id="top-hud" class="hidden fixed top-0 left-0 right-0 z-30 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 bg-slate-950/85 border-b-2 border-slate-800 backdrop-blur-md">
+    <div class="flex items-center gap-3">
+      <div class="w-9 h-9 rounded-lg bg-emerald-600 border-2 border-slate-950 flex items-center justify-center shadow-inner">
+        <span class="font-pixel text-xs text-white">PX</span>
+      </div>
+      <div>
+        <h1 class="font-pixel text-[11px] sm:text-xs text-amber-400 leading-tight">PIXEL DESIGN WORLD</h1>
+        <p id="hud-state-label" class="text-xs text-slate-300 font-medium">Edukasi Desain Komunikasi Visual (DKV)</p>
+      </div>
+    </div>
+
+    <!-- Flowchart Progress Stepper -->
+    <div class="hidden xl:flex items-center gap-1.5 bg-slate-900/90 px-3 py-1.5 rounded-xl border border-slate-700 text-[11px] font-semibold">
+      <span id="step-pill-1" class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-400">1. Pilih Misi</span>
+      <span class="text-slate-600">→</span>
+      <span id="step-pill-2" class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-400">2. Baca Brief</span>
+      <span class="text-slate-600">→</span>
+      <span id="step-pill-3" class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-400">3. Workshop</span>
+      <span class="text-slate-600">→</span>
+      <span id="step-pill-4" class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-400">4. Pemeriksaan</span>
+      <span class="text-slate-600">→</span>
+      <span id="step-pill-5" class="px-2 py-0.5 rounded-md bg-slate-800 text-slate-400">5. Selesai</span>
+    </div>
+
+    <div class="flex items-center gap-2.5">
+      <div class="flex items-center gap-2 bg-amber-500/15 border border-amber-400/40 px-3 py-1.5 rounded-xl">
+        <span class="text-amber-400 text-sm">★</span>
+        <span class="text-xs text-amber-200 font-semibold">Total Poin:</span>
+        <span id="hud-points" class="font-pixel text-xs text-amber-300">0</span>
+      </div>
+      <div class="hidden sm:flex items-center gap-1.5 bg-emerald-500/15 border border-emerald-400/40 px-3 py-1.5 rounded-xl">
+        <span class="text-xs text-emerald-200 font-semibold">Misi:</span>
+        <span id="hud-mission-count" class="font-bold text-xs text-emerald-300">0 / 4</span>
+      </div>
+      <button onclick="openSettingsModal()" class="voxel-btn bg-slate-700 hover:bg-slate-600 text-white px-3 py-1.5 rounded-lg text-xs font-bold" title="Pengaturan">
+        ⚙
+      </button>
+    </div>
+  </header>
+
+  <!-- ===================================================================== -->
+  <!-- STATE 1: MENU UTAMA (MAIN MENU)                                       -->
+  <!-- ===================================================================== -->
+  <section id="screen-main-menu" class="fixed inset-0 z-20 flex flex-col items-center justify-center p-4 bg-gradient-to-b from-slate-950/35 via-slate-950/45 to-slate-950/80">
+    <div class="max-w-xl w-full text-center space-y-6 animate-float">
+      <div class="inline-flex items-center gap-2 px-4 py-1.5 rounded-full bg-amber-400/20 border border-amber-300/50 text-amber-200 text-xs font-bold tracking-wide shadow-lg">
+        <span>🎨</span> GAME EDUKASI 3D VOXEL — JURUSAN DKV
+      </div>
+
+      <div class="voxel-card rounded-2xl p-6 sm:p-8 border-4 border-slate-900">
+        <h1 class="font-pixel text-2xl sm:text-3xl md:text-4xl text-emerald-400 drop-shadow-[0_4px_0_rgba(0,0,0,0.9)] leading-snug">
+          PIXEL DESIGN<br/>
+          <span class="text-amber-400">WORLD</span>
+        </h1>
+        <p class="mt-3 text-sm sm:text-base text-slate-200 font-medium leading-relaxed">
+          Jelajahi dunia blok 3D, pecahkan masalah komunikasi visual klien, dan rancang karya grafis profesional di <span class="text-amber-300 font-bold">Design Workshop</span>!
+        </p>
+
+        <!-- 3 REQUIRED FLOWCHART BUTTONS: PLAY, SETTINGS, EXIT -->
+        <div class="mt-7 flex flex-col gap-3.5 max-w-xs mx-auto">
+          <button id="btn-menu-play" onclick="goToSelectMission()" class="voxel-btn w-full py-3.5 px-6 rounded-xl bg-emerald-600 text-white font-pixel text-sm sm:text-base tracking-wider flex items-center justify-center gap-3">
+            <span>▶</span> PLAY
+          </button>
+          <button id="btn-menu-settings" onclick="openSettingsModal()" class="voxel-btn w-full py-3 px-6 rounded-xl bg-indigo-600 text-white font-pixel text-xs sm:text-sm tracking-wider flex items-center justify-center gap-3">
+            <span>⚙</span> SETTINGS
+          </button>
+          <button id="btn-menu-exit" onclick="openExitScreen()" class="voxel-btn w-full py-3 px-6 rounded-xl bg-rose-600 text-white font-pixel text-xs sm:text-sm tracking-wider flex items-center justify-center gap-3">
+            <span>✖</span> EXIT
+          </button>
+        </div>
+
+        <div class="mt-6 pt-4 border-t border-slate-700/80 flex flex-wrap items-center justify-center gap-3 text-[11px] text-slate-300">
+          <span class="px-2.5 py-1 rounded-md bg-slate-800/90 border border-slate-700">Poster Sekolah</span>
+          <span class="px-2.5 py-1 rounded-md bg-slate-800/90 border border-slate-700">Logo UMKM</span>
+          <span class="px-2.5 py-1 rounded-md bg-slate-800/90 border border-slate-700">Banner Toko</span>
+          <span class="px-2.5 py-1 rounded-md bg-slate-800/90 border border-slate-700">Infografis DKV</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- STATE 1B: EXIT CONFIRMATION SCREEN                                    -->
+  <!-- ===================================================================== -->
+  <section id="screen-exit" class="hidden fixed inset-0 z-40 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
+    <div class="voxel-card max-w-md w-full rounded-2xl p-7 text-center space-y-5">
+      <div class="w-16 h-16 mx-auto rounded-2xl bg-emerald-600/20 border-2 border-emerald-400 flex items-center justify-center text-3xl">
+        👋
+      </div>
+      <h2 class="font-pixel text-base sm:text-lg text-amber-400 leading-relaxed">
+        Terima kasih telah bermain PIXEL DESIGN WORLD
+      </h2>
+      <p class="text-sm text-slate-300 leading-relaxed">
+        Teruslah berkarya dan asah kepekaan visualmu dalam bidang Desain Komunikasi Visual (DKV). Sampai jumpa di proyek desain berikutnya!
+      </p>
+      <div class="pt-2">
+        <button onclick="returnToMainMenu()" class="voxel-btn w-full py-3 px-5 rounded-xl bg-emerald-600 text-white font-bold text-sm">
+          Kembali ke Menu Utama
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- SETTINGS MODAL                                                        -->
+  <!-- ===================================================================== -->
+  <div id="modal-settings" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
+    <div class="voxel-card max-w-md w-full rounded-2xl p-6 space-y-5">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-3">
+        <h2 class="font-pixel text-sm text-amber-400">⚙ SETTINGS</h2>
+        <button onclick="closeSettingsModal()" class="text-slate-400 hover:text-white font-bold text-lg px-2">✕</button>
+      </div>
+
+      <div class="space-y-4 text-sm">
+        <!-- Audio Toggle -->
+        <div class="flex items-center justify-between bg-slate-800/70 p-3 rounded-xl border border-slate-700">
+          <div>
+            <p class="font-bold text-white">Efek Suara Voxel (SFX)</p>
+            <p class="text-xs text-slate-400">Suara tombol, langkah kaki, dan notifikasi penilaian</p>
+          </div>
+          <button id="setting-sfx-btn" onclick="toggleSfxSetting()" class="voxel-btn px-4 py-1.5 rounded-lg bg-emerald-600 text-white font-bold text-xs">
+            ON
+          </button>
+        </div>
+
+        <!-- Camera Sensitivity -->
+        <div class="bg-slate-800/70 p-3 rounded-xl border border-slate-700 space-y-2">
+          <div class="flex justify-between">
+            <span class="font-bold text-white">Sensitivitas Kamera 3D</span>
+            <span id="setting-sens-val" class="text-amber-400 font-bold">1.0x</span>
+          </div>
+          <input id="setting-sens-slider" type="range" min="0.4" max="2.0" step="0.2" value="1.0" oninput="updateSensitivitySetting(this.value)" class="w-full accent-emerald-500 cursor-pointer">
+        </div>
+
+        <!-- Graphics Quality -->
+        <div class="flex items-center justify-between bg-slate-800/70 p-3 rounded-xl border border-slate-700">
+          <div>
+            <p class="font-bold text-white">Kualitas Grafis 3D</p>
+            <p class="text-xs text-slate-400">Bayangan & pencahayaan dunia blok</p>
+          </div>
+          <button id="setting-gfx-btn" onclick="toggleGraphicsSetting()" class="voxel-btn px-4 py-1.5 rounded-lg bg-indigo-600 text-white font-bold text-xs">
+            HIGH
+          </button>
+        </div>
+
+        <!-- Reset Progress -->
+        <div class="flex items-center justify-between bg-rose-950/40 p-3 rounded-xl border border-rose-800/60">
+          <div>
+            <p class="font-bold text-rose-200">Reset Progres Misi</p>
+            <p class="text-xs text-rose-300/80">Hapus poin dan kunci ulang Misi 2–4</p>
+          </div>
+          <button id="setting-reset-btn" onclick="handleResetProgress()" class="voxel-btn px-3.5 py-1.5 rounded-lg bg-rose-600 text-white font-bold text-xs">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <button onclick="closeSettingsModal()" class="voxel-btn w-full py-2.5 rounded-xl bg-slate-700 text-white font-bold text-sm">
+        Kembali
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- STATE 2: PILIH MISI DESAIN (SELECT DESIGN MISSION)                    -->
+  <!-- ===================================================================== -->
+  <section id="screen-select-mission" class="hidden fixed inset-0 z-20 pt-20 pb-6 px-4 overflow-y-auto bg-slate-950/75 backdrop-blur-sm">
+    <div class="max-w-5xl mx-auto space-y-5">
+      <div class="voxel-card rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <span class="text-xs font-bold uppercase tracking-wider text-emerald-400">Alur Kerja Desainer DKV</span>
+          <h2 class="font-pixel text-base sm:text-xl text-white mt-1">PILIH MISI DESAIN</h2>
+          <p class="text-xs sm:text-sm text-slate-300 mt-1">Selesaikan setiap proyek desain secara berurutan untuk membuka misi berikutnya dan mengumpulkan poin.</p>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button onclick="returnToMainMenu()" class="voxel-btn px-4 py-2.5 rounded-xl bg-slate-700 text-white font-bold text-xs sm:text-sm">
+            ← Menu Utama
+          </button>
+          <button id="btn-view-graduation" onclick="goToGraduationScreen()" class="hidden voxel-btn px-4 py-2.5 rounded-xl bg-amber-500 text-slate-950 font-bold text-xs sm:text-sm">
+            🏆 Lihat Kelulusan
+          </button>
+        </div>
+      </div>
+
+      <!-- 4 Mission Cards Grid -->
+      <div id="missions-grid" class="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <!-- Populated dynamically via JS -->
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- STATE 3: BACA BRIEF DAN PERMASALAHAN + EKSPLORASI DUNIA 3D            -->
+  <!-- ===================================================================== -->
+  <section id="screen-brief-world" class="hidden fixed inset-0 z-20 pointer-events-none">
+    <!-- Top-Left Controls & 3D Exploration Hint -->
+    <div class="fixed top-16 left-4 z-20 pointer-events-auto flex flex-col gap-2 max-w-xs">
+      <button onclick="goToSelectMission()" class="voxel-btn self-start px-3.5 py-2 rounded-xl bg-slate-800 text-white font-bold text-xs flex items-center gap-2">
+        ← Kembali ke Pilih Misi
+      </button>
+
+      <div class="voxel-card rounded-xl p-3 text-xs space-y-1.5 border-2 border-slate-700">
+        <div class="flex items-center justify-between">
+          <span class="font-bold text-amber-400">🧭 Kontrol Dunia Voxel 3D</span>
+          <span id="location-badge" class="px-2 py-0.5 rounded bg-emerald-600/30 border border-emerald-400/50 text-emerald-200 text-[10px] font-bold">Sekolah</span>
+        </div>
+        <p class="text-slate-300 leading-relaxed">
+          • <strong class="text-white">W A S D / Panah</strong>: Gerakkan karakter<br/>
+          • <strong class="text-white">Spasi</strong>: Lompat • <strong class="text-white">Seret Mouse / Q E</strong>: Putar Kamera<br/>
+          • Jalan ke <strong class="text-amber-300">Studio Desain</strong> atau klik tombol di kanan untuk mulai mendesain!
+        </p>
+        <!-- Mobile / On-Screen D-Pad for easy laptop/touch navigation -->
+        <div class="pt-1 flex items-center justify-between gap-1">
+          <div class="flex gap-1">
+            <button onmousedown="setKey('KeyW',true)" onmouseup="setKey('KeyW',false)" ontouchstart="setKey('KeyW',true)" ontouchend="setKey('KeyW',false)" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 font-bold text-white">W</button>
+            <button onmousedown="setKey('KeyA',true)" onmouseup="setKey('KeyA',false)" ontouchstart="setKey('KeyA',true)" ontouchend="setKey('KeyA',false)" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 font-bold text-white">A</button>
+            <button onmousedown="setKey('KeyS',true)" onmouseup="setKey('KeyS',false)" ontouchstart="setKey('KeyS',true)" ontouchend="setKey('KeyS',false)" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 font-bold text-white">S</button>
+            <button onmousedown="setKey('KeyD',true)" onmouseup="setKey('KeyD',false)" ontouchstart="setKey('KeyD',true)" ontouchend="setKey('KeyD',false)" class="px-2.5 py-1 rounded bg-slate-700 hover:bg-slate-600 font-bold text-white">D</button>
+          </div>
+          <button onclick="teleportToWorkshop()" class="px-2.5 py-1 rounded bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-[11px]">
+            Ke Studio Desain ➔
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Proximity Alert when near Studio Desain Workbench -->
+    <div id="studio-proximity-banner" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-20 pointer-events-auto">
+      <button onclick="enterDesignWorkshop()" class="voxel-btn px-6 py-3.5 rounded-2xl bg-amber-500 text-slate-950 font-pixel text-xs sm:text-sm shadow-2xl animate-bounce">
+        🛠 BUKA MEJA DESIGN WORKSHOP!
+      </button>
+    </div>
+
+    <!-- Right-Side Client Brief Card -->
+    <div class="fixed top-16 right-4 bottom-4 w-full max-w-md z-20 pointer-events-auto flex flex-col">
+      <div class="voxel-card rounded-2xl p-5 flex-1 flex flex-col justify-between overflow-y-auto border-2 border-indigo-500/50">
+        <div class="space-y-4">
+          <div class="flex items-start justify-between gap-2 border-b border-slate-700 pb-3">
+            <div>
+              <span id="brief-mission-tag" class="inline-block px-2.5 py-0.5 rounded-md bg-indigo-600 text-white text-[11px] font-bold">MISI 1</span>
+              <h2 id="brief-title" class="text-lg font-extrabold text-white mt-1">Membuat Poster Kegiatan Sekolah</h2>
+              <p id="brief-client" class="text-xs text-amber-300 font-semibold">Klien: OSIS & Panitia Seni Sekolah</p>
+            </div>
+            <span id="brief-format-badge" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-600 text-[11px] font-bold text-slate-200">
+              Poster (3:4)
+            </span>
+          </div>
+
+          <!-- Permasalahan Desain -->
+          <div class="bg-rose-950/35 border border-rose-500/30 rounded-xl p-3">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-rose-300 flex items-center gap-1.5">
+              <span>❗</span> Permasalahan Desain
+            </h3>
+            <p id="brief-problem" class="text-xs text-slate-200 mt-1 leading-relaxed"></p>
+          </div>
+
+          <!-- Tujuan Desain -->
+          <div class="bg-emerald-950/35 border border-emerald-500/30 rounded-xl p-3">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+              <span>🎯</span> Tujuan Komunikasi Visual
+            </h3>
+            <p id="brief-goal" class="text-xs text-slate-200 mt-1 leading-relaxed"></p>
+          </div>
+
+          <!-- Informasi Wajib -->
+          <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-3 space-y-2">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+              <span>📋</span> Informasi & Elemen Wajib Dimasukkan
+            </h3>
+            <ul id="brief-requirements" class="text-xs text-slate-200 space-y-1.5 list-disc pl-4">
+              <!-- Populated dynamically -->
+            </ul>
+          </div>
+
+          <!-- Ketentuan Visual DKV -->
+          <div class="bg-indigo-950/40 border border-indigo-500/30 rounded-xl p-3">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-indigo-300 flex items-center gap-1.5">
+              <span>🎨</span> Ketentuan Visual DKV
+            </h3>
+            <p id="brief-dkv-rules" class="text-xs text-slate-200 mt-1 leading-relaxed"></p>
+          </div>
+        </div>
+
+        <div class="pt-4 mt-4 border-t border-slate-700">
+          <button id="btn-enter-workshop" onclick="enterDesignWorkshop()" class="voxel-btn w-full py-3.5 px-5 rounded-xl bg-emerald-600 text-white font-pixel text-xs sm:text-sm tracking-wide flex items-center justify-center gap-2">
+            <span>🎨</span> Masuk ke Design Workshop
+          </button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- STATE 4: DESIGN WORKSHOP (GRAPHIC DESIGN EDITOR)                      -->
+  <!-- ===================================================================== -->
+  <section id="screen-workshop" class="hidden fixed inset-0 z-20 pt-16 pb-2 px-2 sm:px-4 bg-slate-950/92 backdrop-blur-md flex flex-col">
+    <div class="max-w-[1440px] w-full mx-auto flex-1 grid grid-cols-1 lg:grid-cols-12 gap-3 overflow-hidden py-1">
+
+      <!-- LEFT PANEL: TOOLS (Template, Warna, Font, Teks, Ikon) -->
+      <div class="lg:col-span-4 voxel-card rounded-2xl flex flex-col overflow-hidden">
+        <!-- Tool Category Tabs -->
+        <div class="grid grid-cols-5 bg-slate-900 border-b border-slate-700 p-1 gap-1 text-[11px] font-bold">
+          <button onclick="switchWorkshopTab('template')" id="wtab-template" class="py-2 px-1 rounded-lg bg-indigo-600 text-white transition">Template</button>
+          <button onclick="switchWorkshopTab('color')" id="wtab-color" class="py-2 px-1 rounded-lg text-slate-300 hover:bg-slate-800 transition">Warna</button>
+          <button onclick="switchWorkshopTab('text')" id="wtab-text" class="py-2 px-1 rounded-lg text-slate-300 hover:bg-slate-800 transition">Teks</button>
+          <button onclick="switchWorkshopTab('font')" id="wtab-font" class="py-2 px-1 rounded-lg text-slate-300 hover:bg-slate-800 transition">Font</button>
+          <button onclick="switchWorkshopTab('icon')" id="wtab-icon" class="py-2 px-1 rounded-lg text-slate-300 hover:bg-slate-800 transition">Ikon</button>
+        </div>
+
+        <!-- Tab Content Scroll Area -->
+        <div class="p-4 overflow-y-auto flex-1 space-y-4 text-xs">
+
+          <!-- TAB 1: PILIH TEMPLATE -->
+          <div id="wpanel-template" class="space-y-3">
+            <div>
+              <h3 class="font-extrabold text-sm text-white">1. Pilih Template Layout</h3>
+              <p class="text-slate-400 mt-0.5">Struktur komposisi dasar menentukan hirarki visual dan alur baca audiens.</p>
+            </div>
+            <div id="template-options" class="grid grid-cols-1 gap-2.5">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+
+          <!-- TAB 2: PILIH WARNA (TEORI WARNA) -->
+          <div id="wpanel-color" class="hidden space-y-4">
+            <div>
+              <h3 class="font-extrabold text-sm text-white">2. Teori Warna & Palet</h3>
+              <p class="text-slate-400 mt-0.5">Pastikan kontras warna teks dan latar belakang tinggi agar mudah terbaca.</p>
+            </div>
+
+            <!-- Live Contrast Checker Badge -->
+            <div id="contrast-indicator" class="p-2.5 rounded-xl bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-between">
+              <span class="font-semibold text-emerald-200">Rasio Kontras Teks:</span>
+              <span id="contrast-score-badge" class="px-2 py-0.5 rounded bg-emerald-600 text-white font-bold">Sangat Baik (8.5:1)</span>
+            </div>
+
+            <!-- Curated Color Harmony Presets -->
+            <div class="space-y-1.5">
+              <label class="font-bold text-amber-300 block">Palet Harmoni DKV (Rekomendasi):</label>
+              <div id="color-harmony-presets" class="grid grid-cols-2 gap-2">
+                <!-- Populated dynamically -->
+              </div>
+            </div>
+
+            <!-- Individual Color Pickers -->
+            <div class="space-y-2.5 pt-2 border-t border-slate-700">
+              <div>
+                <span class="font-bold text-slate-200 block mb-1">Warna Latar Belakang (Background)</span>
+                <div id="bg-color-swatches" class="flex flex-wrap gap-1.5"></div>
+              </div>
+              <div>
+                <span class="font-bold text-slate-200 block mb-1">Warna Aksen / Bentuk Grafis</span>
+                <div id="accent-color-swatches" class="flex flex-wrap gap-1.5"></div>
+              </div>
+              <div>
+                <span class="font-bold text-slate-200 block mb-1">Warna Teks Utama</span>
+                <div id="text-color-swatches" class="flex flex-wrap gap-1.5"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 3: TAMBAHKAN TEKS -->
+          <div id="wpanel-text" class="hidden space-y-3.5">
+            <div>
+              <h3 class="font-extrabold text-sm text-white">3. Konten Teks & Copywriting</h3>
+              <p class="text-slate-400 mt-0.5">Masukkan seluruh informasi wajib sesuai brief klien.</p>
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between items-center">
+                <label class="font-bold text-amber-300">Judul Utama (Headline) *</label>
+                <button onclick="selectCanvasElement('title')" class="text-[10px] text-indigo-300 underline">Pilih di Kanvas</button>
+              </div>
+              <input id="input-text-title" type="text" oninput="updateDesignText('title', this.value)" placeholder="Masukkan judul utama..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-600 text-white font-bold focus:border-amber-400 focus:outline-none">
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between items-center">
+                <label class="font-bold text-sky-300">Subjudul / Slogan *</label>
+                <button onclick="selectCanvasElement('subtitle')" class="text-[10px] text-indigo-300 underline">Pilih di Kanvas</button>
+              </div>
+              <input id="input-text-subtitle" type="text" oninput="updateDesignText('subtitle', this.value)" placeholder="Masukkan subjudul atau tema..." class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-600 text-white focus:border-sky-400 focus:outline-none">
+            </div>
+
+            <div class="space-y-1">
+              <div class="flex justify-between items-center">
+                <label class="font-bold text-emerald-300">Informasi Utama / Tanggal / CTA *</label>
+                <button onclick="selectCanvasElement('info')" class="text-[10px] text-indigo-300 underline">Pilih di Kanvas</button>
+              </div>
+              <textarea id="input-text-info" rows="2" oninput="updateDesignText('info', this.value)" placeholder="Contoh: 20 Mei 2026 • Aula Sekolah • Gratis!" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-600 text-white focus:border-emerald-400 focus:outline-none"></textarea>
+            </div>
+
+            <div class="p-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-[11px] text-slate-300">
+              💡 <strong>Tips DKV:</strong> Klik teks langsung di kanvas dan seret untuk mengatur komposisi letaknya.
+            </div>
+          </div>
+
+          <!-- TAB 4: PILIH JENIS & UKURAN FONT (TIPOGRAFI) -->
+          <div id="wpanel-font" class="hidden space-y-4">
+            <div>
+              <h3 class="font-extrabold text-sm text-white">4. Tipografi (Jenis & Ukuran Font)</h3>
+              <p class="text-slate-400 mt-0.5">Gunakan hirarki ukuran font: Judul paling besar, diikuti Subjudul dan Informasi.</p>
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="font-bold text-amber-300 block">Jenis Font Utama (Typeface)</label>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="setFontFamily('Plus Jakarta Sans')" id="font-btn-sans" class="p-2.5 rounded-xl bg-indigo-600 border border-indigo-400 text-left text-white">
+                  <span class="block font-bold text-sm" style="font-family: 'Plus Jakarta Sans', sans-serif;">Sans-Serif</span>
+                  <span class="text-[10px] text-indigo-200">Modern & Bersih</span>
+                </button>
+                <button onclick="setFontFamily('Playfair Display')" id="font-btn-serif" class="p-2.5 rounded-xl bg-slate-800 border border-slate-700 text-left text-white">
+                  <span class="block font-bold text-sm" style="font-family: 'Playfair Display', serif;">Serif Klasik</span>
+                  <span class="text-[10px] text-slate-400">Elegan & Formal</span>
+                </button>
+                <button onclick="setFontFamily('Bebas Neue')" id="font-btn-display" class="p-2.5 rounded-xl bg-slate-800 border border-slate-700 text-left text-white">
+                  <span class="block font-bold text-base tracking-wider" style="font-family: 'Bebas Neue', sans-serif;">DISPLAY BOLD</span>
+                  <span class="text-[10px] text-slate-400">Tegas & Poster</span>
+                </button>
+                <button onclick="setFontFamily('JetBrains Mono')" id="font-btn-mono" class="p-2.5 rounded-xl bg-slate-800 border border-slate-700 text-left text-white">
+                  <span class="block font-bold text-xs" style="font-family: 'JetBrains Mono', monospace;">Pixel / Mono</span>
+                  <span class="text-[10px] text-slate-400">Teknologi & Kreatif</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Font Size Sliders -->
+            <div class="space-y-3 pt-2 border-t border-slate-700">
+              <div>
+                <div class="flex justify-between mb-1">
+                  <span class="font-bold text-white">Ukuran Judul Utama</span>
+                  <span id="font-size-title-val" class="text-amber-300 font-bold">34 px</span>
+                </div>
+                <input id="slider-font-title" type="range" min="18" max="54" value="34" oninput="setFontSize('title', this.value)" class="w-full accent-amber-400">
+              </div>
+
+              <div>
+                <div class="flex justify-between mb-1">
+                  <span class="font-bold text-white">Ukuran Subjudul</span>
+                  <span id="font-size-subtitle-val" class="text-sky-300 font-bold">18 px</span>
+                </div>
+                <input id="slider-font-subtitle" type="range" min="12" max="32" value="18" oninput="setFontSize('subtitle', this.value)" class="w-full accent-sky-400">
+              </div>
+
+              <div>
+                <div class="flex justify-between mb-1">
+                  <span class="font-bold text-white">Ukuran Informasi / Detail</span>
+                  <span id="font-size-info-val" class="text-emerald-300 font-bold">15 px</span>
+                </div>
+                <input id="slider-font-info" type="range" min="11" max="26" value="15" oninput="setFontSize('info', this.value)" class="w-full accent-emerald-400">
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 5: TAMBAHKAN GAMBAR / IKON -->
+          <div id="wpanel-icon" class="hidden space-y-3">
+            <div>
+              <h3 class="font-extrabold text-sm text-white">5. Elemen Visual & Ikon Vektor</h3>
+              <p class="text-slate-400 mt-0.5">Klik ikon di bawah untuk menambahkannya ke kanvas desain. Pilih ikon yang sesuai tema misi!</p>
+            </div>
+
+            <div id="icon-library-grid" class="grid grid-cols-2 gap-2">
+              <!-- Populated dynamically -->
+            </div>
+
+            <div class="pt-2 border-t border-slate-700">
+              <div class="flex items-center justify-between mb-1.5">
+                <span class="font-bold text-slate-200">Ikon Aktif di Kanvas:</span>
+                <button onclick="clearAllIcons()" class="text-[11px] text-rose-400 hover:underline">Hapus Semua</button>
+              </div>
+              <div id="active-icons-list" class="flex flex-wrap gap-1.5 min-h-[32px]">
+                <span class="text-slate-500 italic">Belum ada ikon ditambahkan</span>
+              </div>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- CENTER PANEL: INTERACTIVE DESIGN ARTBOARD CANVAS -->
+      <div class="lg:col-span-5 voxel-card rounded-2xl p-3 flex flex-col justify-between overflow-hidden">
+        <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-700">
+          <div class="flex items-center gap-2">
+            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+            <span id="workshop-artboard-title" class="text-xs font-extrabold text-white">Kanvas Desain</span>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button onclick="openBriefDrawerModal()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-bold text-amber-300">
+              📋 Cek Brief
+            </button>
+            <button onclick="openDesignPreviewModal()" class="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-500 text-[11px] font-bold text-white">
+              👁 Pratinjau Hasil
+            </button>
+          </div>
+        </div>
+
+        <!-- Canvas Container -->
+        <div id="artboard-wrapper" class="flex-1 flex items-center justify-center p-2 overflow-hidden bg-slate-900/80 rounded-xl my-2 relative">
+          <canvas id="design-canvas" class="rounded-lg shadow-2xl cursor-move max-w-full max-h-full border-2 border-slate-600"></canvas>
+        </div>
+
+        <div class="flex items-center justify-between text-[11px] text-slate-400 pt-1">
+          <span>🖱 Seret elemen di kanvas untuk memindahkan posisi</span>
+          <span id="selected-element-label" class="text-amber-300 font-bold">Terpilih: Judul Utama</span>
+        </div>
+      </div>
+
+      <!-- RIGHT PANEL: ELEMENT POSITIONING & SAVE ACTION -->
+      <div class="lg:col-span-3 voxel-card rounded-2xl p-4 flex flex-col justify-between overflow-y-auto">
+        <div class="space-y-4 text-xs">
+          <div class="border-b border-slate-700 pb-2.5">
+            <h3 class="font-extrabold text-sm text-white">6. Posisi & Komposisi Elemen</h3>
+            <p class="text-slate-400 mt-0.5">Atur presisi tata letak elemen yang sedang dipilih di kanvas.</p>
+          </div>
+
+          <!-- Quick Element Selector -->
+          <div class="space-y-1">
+            <label class="font-bold text-slate-300 block">Elemen Aktif:</label>
+            <select id="select-active-element" onchange="selectCanvasElement(this.value)" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-600 text-white font-semibold">
+              <option value="title">Teks: Judul Utama</option>
+              <option value="subtitle">Teks: Subjudul</option>
+              <option value="info">Teks: Informasi / Detail</option>
+            </select>
+          </div>
+
+          <!-- Position Sliders -->
+          <div class="space-y-3 bg-slate-900/75 p-3 rounded-xl border border-slate-800">
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="text-slate-300 font-semibold">Posisi Horizontal (X)</span>
+                <span id="pos-x-val" class="text-amber-300 font-bold">50%</span>
+              </div>
+              <input id="slider-pos-x" type="range" min="10" max="90" value="50" oninput="updateSelectedPosition('x', this.value)" class="w-full accent-indigo-500">
+            </div>
+
+            <div>
+              <div class="flex justify-between mb-1">
+                <span class="text-slate-300 font-semibold">Posisi Vertikal (Y)</span>
+                <span id="pos-y-val" class="text-amber-300 font-bold">25%</span>
+              </div>
+              <input id="slider-pos-y" type="range" min="8" max="92" value="25" oninput="updateSelectedPosition('y', this.value)" class="w-full accent-indigo-500">
+            </div>
+
+            <!-- Icon Scale Control (shown when an icon is selected) -->
+            <div id="icon-scale-control" class="hidden">
+              <div class="flex justify-between mb-1">
+                <span class="text-slate-300 font-semibold">Ukuran Ikon</span>
+                <span id="icon-scale-val" class="text-emerald-300 font-bold">1.0x</span>
+              </div>
+              <input id="slider-icon-scale" type="range" min="0.5" max="2.2" step="0.1" value="1.0" oninput="updateSelectedIconScale(this.value)" class="w-full accent-emerald-500">
+            </div>
+
+            <div class="grid grid-cols-2 gap-1.5 pt-1">
+              <button onclick="centerSelectedElement()" class="py-1.5 px-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-600 text-white font-bold text-[11px]">
+                ↔ Rata Tengah X
+              </button>
+              <button id="btn-delete-selected-icon" onclick="deleteSelectedIcon()" class="hidden py-1.5 px-2 rounded-lg bg-rose-900/70 hover:bg-rose-800 border border-rose-600 text-rose-200 font-bold text-[11px]">
+                🗑 Hapus Ikon
+              </button>
+            </div>
+          </div>
+
+          <!-- Quick Checklist Reminder -->
+          <div class="bg-slate-800/70 p-3 rounded-xl border border-slate-700 space-y-1.5">
+            <span class="font-bold text-amber-300 block">Checklist Sebelum Simpan:</span>
+            <p class="text-[11px] text-slate-300 leading-relaxed">
+              ✓ Judul, Subjudul, dan Info Wajib terisi<br/>
+              ✓ Minimal 1 ikon sesuai tema terpasang<br/>
+              ✓ Warna kontras dan teks tidak keluar kanvas
+            </p>
+          </div>
+        </div>
+
+        <!-- Primary Flowchart Action: BUAT DAN SIMPAN DESAIN -->
+        <div class="pt-4 mt-4 border-t border-slate-700 space-y-2">
+          <button id="btn-save-design" onclick="saveAndEvaluateDesign()" class="voxel-btn w-full py-3.5 px-4 rounded-xl bg-emerald-600 text-white font-pixel text-xs leading-relaxed tracking-wide">
+            💾 Buat dan Simpan Desain
+          </button>
+          <button onclick="backToBriefFromWorkshop()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold text-xs">
+            ← Kembali ke Brief & Dunia 3D
+          </button>
+        </div>
+      </div>
+
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: PRATINJAU HASIL DESAIN SEBELUM DISIMPAN                        -->
+  <!-- ===================================================================== -->
+  <div id="modal-preview" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/90 backdrop-blur-md">
+    <div class="voxel-card max-w-2xl w-full rounded-2xl p-5 flex flex-col items-center space-y-4">
+      <div class="w-full flex items-center justify-between border-b border-slate-700 pb-2.5">
+        <h3 class="font-pixel text-xs sm:text-sm text-amber-400">👁 PRATINJAU HASIL DESAIN</h3>
+        <button onclick="closeDesignPreviewModal()" class="text-slate-400 hover:text-white font-bold text-lg px-2">✕</button>
+      </div>
+      <div class="bg-slate-900 p-4 rounded-xl border border-slate-700 max-h-[65vh] flex items-center justify-center">
+        <img id="preview-image-el" alt="Pratinjau Karya Desain" class="max-h-[58vh] w-auto rounded-lg shadow-2xl border border-slate-600" />
+      </div>
+      <div class="flex gap-3 w-full">
+        <button onclick="closeDesignPreviewModal()" class="voxel-btn flex-1 py-2.5 rounded-xl bg-slate-700 text-white font-bold text-xs sm:text-sm">
+          Lanjut Edit di Workshop
+        </button>
+        <button onclick="closeDesignPreviewModal(); saveAndEvaluateDesign();" class="voxel-btn flex-1 py-2.5 rounded-xl bg-emerald-600 text-white font-bold text-xs sm:text-sm">
+          💾 Buat dan Simpan Desain
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- MODAL: CEK BRIEF DI WORKSHOP                                          -->
+  <!-- ===================================================================== -->
+  <div id="modal-brief-drawer" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/85 backdrop-blur-sm">
+    <div class="voxel-card max-w-lg w-full rounded-2xl p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-700 pb-2.5">
+        <h3 class="font-pixel text-xs sm:text-sm text-amber-400">📋 REFERENSI BRIEF MISI</h3>
+        <button onclick="closeBriefDrawerModal()" class="text-slate-400 hover:text-white font-bold text-lg px-2">✕</button>
+      </div>
+      <div id="drawer-brief-content" class="space-y-3 text-xs text-slate-200 max-h-[60vh] overflow-y-auto"></div>
+      <button onclick="closeBriefDrawerModal()" class="voxel-btn w-full py-2.5 rounded-xl bg-indigo-600 text-white font-bold text-sm">
+        Tutup Referensi Brief
+      </button>
+    </div>
+  </div>
+
+  <!-- ===================================================================== -->
+  <!-- STATE 5A: HASIL PEMERIKSAAN — TIDAK SESUAI BRIEF (PERBAIKI DESAIN)    -->
+  <!-- ===================================================================== -->
+  <section id="screen-eval-fail" class="hidden fixed inset-0 z-30 pt-20 pb-6 px-4 overflow-y-auto bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-3xl mx-auto voxel-card rounded-2xl p-6 sm:p-7 border-2 border-rose-500/60 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center gap-4 border-b border-slate-700 pb-4">
+        <div class="w-14 h-14 rounded-2xl bg-rose-600/25 border-2 border-rose-500 flex items-center justify-center text-3xl shrink-0">
+          ⚠️
+        </div>
+        <div>
+          <span class="px-2.5 py-0.5 rounded bg-rose-600 text-white text-[11px] font-bold">HASIL PEMERIKSAAN KLIEN: REVISI</span>
+          <h2 class="font-pixel text-sm sm:text-base text-rose-400 mt-1.5 leading-snug">
+            Desain Belum Sesuai Brief — Perlu Diperbaiki!
+          </h2>
+          <p class="text-xs sm:text-sm text-slate-300 mt-1">
+            Periksa catatan evaluasi DKV di bawah ini, lalu kembali ke Design Workshop untuk memperbaikinya.
+          </p>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-start">
+        <div class="md:col-span-5 bg-slate-900 p-3 rounded-xl border border-slate-700 flex flex-col items-center">
+          <img id="eval-fail-preview" alt="Desain Perlu Revisi" class="max-h-64 w-auto rounded-lg border border-slate-600" />
+          <span class="text-[11px] text-slate-400 mt-2">Draf Desain Saat Ini</span>
+        </div>
+
+        <div class="md:col-span-7 space-y-2.5">
+          <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Laporan Pemeriksaan Kriteria Brief:</h3>
+          <div id="eval-fail-checklist" class="space-y-2 text-xs">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-700 flex justify-end">
+        <button id="btn-fix-design" onclick="returnToWorkshopForRevision()" class="voxel-btn w-full sm:w-auto px-7 py-3.5 rounded-xl bg-amber-500 text-slate-950 font-pixel text-xs sm:text-sm">
+          🛠 Perbaiki Desain
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- STATE 5B: HASIL PEMERIKSAAN — YA SESUAI BRIEF (DESAIN BERHASIL!)      -->
+  <!-- ===================================================================== -->
+  <section id="screen-eval-success" class="hidden fixed inset-0 z-30 pt-20 pb-6 px-4 overflow-y-auto bg-slate-950/90 backdrop-blur-md">
+    <div class="max-w-4xl mx-auto voxel-card rounded-2xl p-6 sm:p-7 border-2 border-emerald-500/70 space-y-5">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-700 pb-4">
+        <div class="flex items-center gap-4">
+          <div class="w-14 h-14 rounded-2xl bg-emerald-600/25 border-2 border-emerald-400 flex items-center justify-center text-3xl shrink-0">
+            🎉
+          </div>
+          <div>
+            <span class="px-2.5 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-bold">PEMERIKSAAN LULUS</span>
+            <h2 class="font-pixel text-sm sm:text-lg text-emerald-400 mt-1.5 leading-snug">
+              Desain Berhasil! Sesuai Brief!
+            </h2>
+            <p class="text-xs sm:text-sm text-slate-300 mt-0.5">
+              Karya desainmu disetujui klien dan memenuhi standar Desain Komunikasi Visual.
+            </p>
+          </div>
+        </div>
+
+        <div class="bg-amber-500/20 border-2 border-amber-400 rounded-2xl px-5 py-3 text-center shrink-0">
+          <span class="block text-[11px] font-bold text-amber-200 uppercase">Poin Diperoleh</span>
+          <span id="eval-earned-points" class="font-pixel text-lg sm:text-xl text-amber-300">+100</span>
+        </div>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+        <!-- Saved Design Artwork -->
+        <div class="md:col-span-5 bg-slate-900 p-3.5 rounded-xl border border-slate-700 flex flex-col items-center">
+          <img id="eval-success-preview" alt="Karya Desain Final" class="max-h-72 w-auto rounded-lg shadow-xl border border-slate-600" />
+          <span id="eval-grade-badge" class="mt-2.5 px-3 py-1 rounded-full bg-indigo-600 text-white text-xs font-extrabold">
+            Predikat: A (Sangat Kompeten)
+          </span>
+        </div>
+
+        <!-- 5-Aspect DKV Grading Scorecard -->
+        <div class="md:col-span-7 space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Sistem Penilaian Akhir DKV</h3>
+            <span id="eval-total-score" class="text-sm font-extrabold text-emerald-400">Nilai Akhir: 92 / 100</span>
+          </div>
+
+          <div id="eval-score-breakdown" class="space-y-2.5 text-xs">
+            <!-- Populated dynamically with 5 criteria progress bars -->
+          </div>
+        </div>
+      </div>
+
+      <div class="pt-3 border-t border-slate-700 flex flex-col sm:flex-row justify-end gap-3">
+        <button id="btn-next-mission" onclick="proceedAfterMissionSuccess()" class="voxel-btn w-full sm:w-auto px-7 py-3.5 rounded-xl bg-emerald-600 text-white font-pixel text-xs sm:text-sm">
+          Pilih Misi Berikutnya ➔
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- STATE 6: SELESAI — KELULUSAN DESAINER DKV (ALL 4 MISSIONS COMPLETED)  -->
+  <!-- ===================================================================== -->
+  <section id="screen-graduation" class="hidden fixed inset-0 z-30 pt-20 pb-6 px-4 overflow-y-auto bg-slate-950/92 backdrop-blur-md">
+    <div class="max-w-5xl mx-auto voxel-card rounded-2xl p-6 sm:p-8 border-2 border-amber-400/70 space-y-6 text-center">
+      <div class="space-y-2">
+        <span class="inline-block px-3 py-1 rounded-full bg-amber-400/20 border border-amber-300 text-amber-300 text-xs font-bold">
+          🏆 SELESAI — SEMUA MISI DKV TUNTAS!
+        </span>
+        <h2 class="font-pixel text-lg sm:text-2xl text-emerald-400 leading-relaxed">
+          SELAMAT! LULUS SEBAGAI DESAINER DKV
+        </h2>
+        <p class="text-sm text-slate-300 max-w-2xl mx-auto">
+          Kamu telah menyelesaikan seluruh tantangan proyek Desain Komunikasi Visual di PIXEL DESIGN WORLD mulai dari Poster, Logo UMKM, Banner Promosi, hingga Infografis Edukasi.
+        </p>
+      </div>
+
+      <div class="inline-flex flex-wrap items-center justify-center gap-6 bg-slate-900/90 border border-slate-700 px-6 py-4 rounded-2xl">
+        <div>
+          <span class="block text-xs text-slate-400">Total Poin Akhir</span>
+          <span id="grad-total-points" class="font-pixel text-xl text-amber-400">0</span>
+        </div>
+        <div class="h-8 w-px bg-slate-700"></div>
+        <div>
+          <span class="block text-xs text-slate-400">Peringkat Desainer</span>
+          <span id="grad-rank-title" class="font-bold text-base text-emerald-400">Master Visual Communicator</span>
+        </div>
+      </div>
+
+      <!-- Portfolio Gallery of 4 Completed Works -->
+      <div class="text-left space-y-2">
+        <h3 class="text-xs font-extrabold uppercase tracking-wider text-amber-300">Galeri Portofolio Karya Kamu:</h3>
+        <div id="graduation-gallery" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <!-- Populated dynamically -->
+        </div>
+      </div>
+
+      <div class="pt-3 flex flex-wrap justify-center gap-3">
+        <button onclick="goToSelectMission()" class="voxel-btn px-6 py-3 rounded-xl bg-indigo-600 text-white font-bold text-sm">
+          Pilih Misi / Ulangi Karya
+        </button>
+        <button onclick="returnToMainMenu()" class="voxel-btn px-6 py-3 rounded-xl bg-emerald-600 text-white font-bold text-sm">
+          Kembali ke Menu Utama
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================================================================== -->
+  <!-- JAVASCRIPT: AUDIO, 3D VOXEL ENGINE, MISSIONS, WORKSHOP & EVALUATION   -->
+  <!-- ===================================================================== -->
+  <script>
+    /* =========================================================================
+       1. WEB AUDIO API RETRO VOXEL SOUND EFFECTS (NO EXTERNAL AUDIO URLS)
+    ========================================================================= */
+    const SoundFX = {
+      enabled: true,
+      ctx: null,
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          if (AudioCtx) this.ctx = new AudioCtx();
+        }
+        if (this.ctx && this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      },
+      playTone(freq, type = 'square', duration = 0.09, volume = 0.08, delay = 0) {
+        if (!this.enabled) return;
+        this.init();
+        if (!this.ctx) return;
+        const now = this.ctx.currentTime + delay;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        gain.gain.setValueAtTime(volume, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + duration);
+      },
+      click() {
+        this.playTone(520, 'square', 0.06, 0.07, 0);
+        this.playTone(680, 'square', 0.06, 0.06, 0.04);
+      },
+      step() {
+        this.playTone(150 + Math.random() * 40, 'triangle', 0.04, 0.04, 0);
+      },
+      jump() {
+        this.playTone(260, 'square', 0.08, 0.06, 0);
+        this.playTone(420, 'square', 0.1, 0.06, 0.05);
+      },
+      fail() {
+        this.playTone(300, 'sawtooth', 0.14, 0.08, 0);
+        this.playTone(220, 'sawtooth', 0.22, 0.08, 0.14);
+      },
+      success() {
+        this.playTone(523.25, 'square', 0.1, 0.08, 0);
+        this.playTone(659.25, 'square', 0.1, 0.08, 0.09);
+        this.playTone(783.99, 'square', 0.1, 0.08, 0.18);
+        this.playTone(1046.5, 'square', 0.28, 0.09, 0.27);
+      }
+    };
+
+    /* =========================================================================
+       2. CURRICULUM & 4 DKV MISSIONS DATA
+    ========================================================================= */
+    const MISSIONS = [
+      {
+        id: 1,
+        code: 'MISI 1',
+        title: 'Membuat Poster Kegiatan Sekolah',
+        subject: 'Festival Seni & Kreativitas Siswa',
+        locationName: 'Sekolah',
+        buildingKey: 'sekolah',
+        formatLabel: 'Poster (3:4)',
+        canvasWidth: 420,
+        canvasHeight: 560,
+        client: 'OSIS & Panitia Pentas Seni Sekolah',
+        problem: 'Banyak siswa belum mengetahui jadwal dan rangkaian lomba acara "Festival Seni & Kreativitas Siswa" karena pengumuman sebelumnya hanya berupa teks panjang di papan mading.',
+        goal: 'Menarik perhatian siswa secara visual agar segera mendaftar dan menghadiri Festival Seni di aula sekolah.',
+        requirements: [
+          'Judul wajib memuat kata "FESTIVAL" atau "SENI" (Contoh: FESTIVAL SENI SISWA).',
+          'Subjudul memuat tema kreativitas (Contoh: Ekspresikan Bakat & Kreativitasmu).',
+          'Informasi wajib memuat jadwal/tempat (Contoh: 20 Mei 2026 • Aula Sekolah).',
+          'Menambahkan minimal 1 ikon bertema Seni & Sekolah (Palet Kuas, Musik, Piala, atau Buku).'
+        ],
+        dkvRules: 'Gunakan warna cerah dan kontras tinggi agar mudah terbaca dari jarak jauh. Judul harus menjadi titik fokus utama (Focal Point).',
+        requiredKeywordsTitle: ['festival', 'seni', 'kreativitas', 'pensi'],
+        requiredKeywordsInfo: ['mei', '2026', 'aula', 'sekolah', 'jam', 'pukul', 'daftar', 'lomba', 'tanggal'],
+        allowedIconCategories: ['seni'],
+        defaultDraft: {
+          template: 'modern',
+          bgColor: '#1e1b4b',
+          accentColor: '#f59e0b',
+          textColor: '#ffffff',
+          fontFamily: 'Bebas Neue',
+          titleSize: 42,
+          subtitleSize: 20,
+          infoSize: 15,
+          titleText: 'FESTIVAL SENI SISWA',
+          subtitleText: 'Ajang Kreativitas & Pameran Karya',
+          infoText: '20 Mei 2026 • Aula Utama Sekolah',
+          titlePos: { x: 50, y: 20 },
+          subtitlePos: { x: 50, y: 31 },
+          infoPos: { x: 50, y: 86 },
+          icons: []
+        },
+        templates: [
+          { id: 'classic', name: 'Klasik Simetris', desc: 'Bingkai elegan dengan fokus tengah seimbang.' },
+          { id: 'modern', name: 'Modern Geometris', desc: 'Blok warna kontras dinamis bergaya poster festival.' },
+          { id: 'diagonal', name: 'Dinamis Diagonal', desc: 'Aksen pita miring energik untuk acara anak muda.' }
+        ],
+        icons: [
+          { id: 'palette', name: 'Palet & Kuas', category: 'seni' },
+          { id: 'trophy', name: 'Piala Juara', category: 'seni' },
+          { id: 'music', name: 'Nada Musik', category: 'seni' },
+          { id: 'book', name: 'Buku Seni', category: 'seni' }
+        ]
+      },
+      {
+        id: 2,
+        code: 'MISI 2',
+        title: 'Membuat Logo UMKM',
+        subject: 'Kedai Kopi Nusantara',
+        locationName: 'Tempat Usaha UMKM',
+        buildingKey: 'umkm',
+        formatLabel: 'Logo (1:1)',
+        canvasWidth: 460,
+        canvasHeight: 460,
+        client: 'Pelaku UMKM — Kedai Kopi Nusantara',
+        problem: 'Kedai Kopi Nusantara baru membuka gerai dan menjual kopi lokal kemasan, namun belum memiliki identitas visual (logo) yang profesional dan mudah diingat pelanggan.',
+        goal: 'Menciptakan logo UMKM yang ikonik, hangat, dan mencerminkan cita rasa kopi asli Nusantara.',
+        requirements: [
+          'Judul/Nama Brand wajib memuat kata "KOPI" atau "NUSANTARA" (Contoh: KOPI NUSANTARA).',
+          'Subjudul/Tagline singkat (Contoh: Racikan Asli Indonesia).',
+          'Info tambahan/Tahun berdiri (Contoh: Sejak 2026 • 100% Kopi Lokal).',
+          'Menambahkan minimal 1 ikon bertema UMKM Kopi (Cangkir Kopi, Biji Kopi, Daun Organik, atau Bintang).'
+        ],
+        dkvRules: 'Logo harus sederhana, simetris atau terpusat, dan menggunakan palet warna hangat (cokelat kopi, krem, emas, atau hijau alami).',
+        requiredKeywordsTitle: ['kopi', 'nusantara', 'kedai', 'coffee'],
+        requiredKeywordsInfo: ['lokal', 'indonesia', '2026', 'sejak', 'asli', 'umkm', 'roastery'],
+        allowedIconCategories: ['kopi'],
+        defaultDraft: {
+          template: 'classic',
+          bgColor: '#291d16',
+          accentColor: '#d97706',
+          textColor: '#fef3c7',
+          fontFamily: 'Playfair Display',
+          titleSize: 34,
+          subtitleSize: 17,
+          infoSize: 14,
+          titleText: 'KOPI NUSANTARA',
+          subtitleText: 'Cita Rasa Kopi Asli Indonesia',
+          infoText: 'Sejak 2026 • UMKM Kopi Lokal',
+          titlePos: { x: 50, y: 66 },
+          subtitlePos: { x: 50, y: 76 },
+          infoPos: { x: 50, y: 86 },
+          icons: []
+        },
+        templates: [
+          { id: 'classic', name: 'Emblem Lingkaran', desc: 'Lencana bundar ikonik cocok untuk stiker kemasan.' },
+          { id: 'modern', name: 'Perisai Modern', desc: 'Bingkai geometris tegas berkesan terpercaya.' },
+          { id: 'diagonal', name: 'Minimalis Kotak', desc: 'Komposisi bersih modern untuk branding kedai.' }
+        ],
+        icons: [
+          { id: 'cup', name: 'Cangkir Kopi', category: 'kopi' },
+          { id: 'bean', name: 'Biji Kopi', category: 'kopi' },
+          { id: 'leaf', name: 'Daun Organik', category: 'kopi' },
+          { id: 'star', name: 'Bintang Kualitas', category: 'kopi' }
+        ]
+      },
+      {
+        id: 3,
+        code: 'MISI 3',
+        title: 'Membuat Banner Promosi Toko',
+        subject: 'Promo Alat Gambar Toko Warna Kita',
+        locationName: 'Toko',
+        buildingKey: 'toko',
+        formatLabel: 'Banner (16:9)',
+        canvasWidth: 560,
+        canvasHeight: 320,
+        client: 'Toko Alat Gambar & ATK "Warna Kita"',
+        problem: 'Menjelang tahun ajaran baru, Toko Warna Kita mengadakan diskon besar alat gambar dan perlengkapan desain, tetapi tampilan depan toko terlihat sepi karena belum ada banner promosi.',
+        goal: 'Menarik perhatian pelajar dan mahasiswa yang melintas dengan informasi diskon yang jelas dan mencolok.',
+        requirements: [
+          'Judul utama wajib memuat kata "PROMO" atau "DISKON" (Contoh: PROMO ALAT GAMBAR).',
+          'Subjudul memuat nama toko (Contoh: Toko Warna Kita).',
+          'Info wajib memuat besaran diskon/CTA (Contoh: Diskon 50% • Kunjungi Sekarang!).',
+          'Menambahkan minimal 1 ikon bertema Toko & Promo (Label Diskon %, Tas Belanja, Pensil & Penggaris, atau Megafon).'
+        ],
+        dkvRules: 'Banner dibaca sekilas dari kejauhan! Gunakan kontras warna berani dan ukuran font judul yang sangat jelas.',
+        requiredKeywordsTitle: ['promo', 'diskon', 'sale', 'hemat', 'warna kita'],
+        requiredKeywordsInfo: ['diskon', '%', 'toko', 'sekarang', 'beli', 'hemat', 'alat'],
+        allowedIconCategories: ['toko'],
+        defaultDraft: {
+          template: 'diagonal',
+          bgColor: '#0f172a',
+          accentColor: '#ef4444',
+          textColor: '#ffffff',
+          fontFamily: 'Bebas Neue',
+          titleSize: 40,
+          subtitleSize: 19,
+          infoSize: 15,
+          titleText: 'PROMO ALAT GAMBAR',
+          subtitleText: 'Toko Warna Kita — Lengkap & Murah',
+          infoText: 'Diskon hingga 50% • Belanja Sekarang!',
+          titlePos: { x: 38, y: 30 },
+          subtitlePos: { x: 38, y: 48 },
+          infoPos: { x: 38, y: 72 },
+          icons: []
+        },
+        templates: [
+          { id: 'diagonal', name: 'Spanduk Aksi Dinamis', desc: 'Potongan diagonal mencolok untuk sorotan promo.' },
+          { id: 'modern', name: 'Grid Katalog Modern', desc: 'Pembagian area teks dan ikon promosi yang rapi.' },
+          { id: 'classic', name: 'Banner Bingkai Tegas', desc: 'Tata letak simetris dengan penekanan headline.' }
+        ],
+        icons: [
+          { id: 'tag', name: 'Label Diskon %', category: 'toko' },
+          { id: 'bag', name: 'Tas Belanja', category: 'toko' },
+          { id: 'pencil', name: 'Pensil & Penggaris', category: 'toko' },
+          { id: 'megaphone', name: 'Megafon Promo', category: 'toko' }
+        ]
+      },
+      {
+        id: 4,
+        code: 'MISI 4',
+        title: 'Membuat Infografis Edukasi',
+        subject: 'Panduan Teori Warna & Tipografi DKV',
+        locationName: 'Studio Desain',
+        buildingKey: 'studio',
+        formatLabel: 'Infografis (3:4)',
+        canvasWidth: 420,
+        canvasHeight: 560,
+        client: 'Laboratorium Kreatif Jurusan DKV',
+        problem: 'Siswa baru jurusan DKV sering kesulitan membedakan prinsip dasar pemilihan warna dan keterbacaan tipografi saat menyusun tata letak poster.',
+        goal: 'Menyajikan infografis edukasi yang ringkas, terstruktur, dan mudah dipahami sebagai panduan belajar di ruang praktik.',
+        requirements: [
+          'Judul wajib memuat kata "INFOGRAFIS", "WARNA", atau "TIPOGRAFI" (Contoh: TEORI WARNA & TIPOGRAFI).',
+          'Subjudul menjelaskan konteks edukasi DKV (Contoh: Panduan Dasar Desain Komunikasi Visual).',
+          'Info wajib memuat poin edukasi (Contoh: Kontras Warna + Hirarki Font = Mudah Dibaca).',
+          'Menambahkan minimal 1 ikon bertema Edukasi DKV (Roda Warna, Lampu Ide, Grafik Batang, atau Tipografi Aa).'
+        ],
+        dkvRules: 'Infografis mengutamakan keteraturan informasi, jarak antar elemen yang lega (whitespace), dan keterbacaan tinggi.',
+        requiredKeywordsTitle: ['infografis', 'warna', 'tipografi', 'dkv', 'desain'],
+        requiredKeywordsInfo: ['kontras', 'font', 'hirarki', 'baca', 'visual', 'prinsip', 'teori'],
+        allowedIconCategories: ['edukasi'],
+        defaultDraft: {
+          template: 'modern',
+          bgColor: '#064e3b',
+          accentColor: '#38bdf8',
+          textColor: '#f8fafc',
+          fontFamily: 'Plus Jakarta Sans',
+          titleSize: 30,
+          subtitleSize: 16,
+          infoSize: 14,
+          titleText: 'TEORI WARNA & TIPOGRAFI',
+          subtitleText: 'Infografis Panduan Dasar DKV',
+          infoText: '1. Gunakan Kontras Warna Tinggi • 2. Atur Hirarki Ukuran Font',
+          titlePos: { x: 50, y: 18 },
+          subtitlePos: { x: 50, y: 28 },
+          infoPos: { x: 50, y: 84 },
+          icons: []
+        },
+        templates: [
+          { id: 'modern', name: 'Kartu Modular Edukasi', desc: 'Kotak terstruktur untuk menyajikan data dan poin.' },
+          { id: 'classic', name: 'Poster Akademik Rapi', desc: 'Susunan vertikal sistematis dari atas ke bawah.' },
+          { id: 'diagonal', name: 'Infografis Kreatif', desc: 'Aksen geometris modern untuk visualisasi konsep.' }
+        ],
+        icons: [
+          { id: 'colorwheel', name: 'Roda Warna', category: 'edukasi' },
+          { id: 'bulb', name: 'Lampu Ide Kreatif', category: 'edukasi' },
+          { id: 'chart', name: 'Grafik Data', category: 'edukasi' },
+          { id: 'typo', name: 'Tipografi Aa', category: 'edukasi' }
+        ]
+      }
+    ];
+
+    const CURATED_SWATCHES = {
+      bg: ['#0f172a', '#1e1b4b', '#291d16', '#064e3b', '#7f1d1d', '#f8fafc', '#fef3c7', '#e0f2fe'],
+      accent: ['#f59e0b', '#ef4444', '#10b981', '#38bdf8', '#a855f7', '#ec4899', '#d97706', '#1e293b'],
+      text: ['#ffffff', '#fef3c7', '#38bdf8', '#fde047', '#0f172a', '#1e1b4b', '#7f1d1d', '#064e3b']
+    };
+
+    const HARMONY_PRESETS = [
+      { name: 'Kontras Gelap-Emas', hint: 'Komplementer', bg: '#1e1b4b', accent: '#f59e0b', text: '#ffffff' },
+      { name: 'Kopi Hangat', hint: 'Analog Hangat', bg: '#291d16', accent: '#d97706', text: '#fef3c7' },
+      { name: 'Promo Merah-Putih', hint: 'Kontras Tinggi', bg: '#0f172a', accent: '#ef4444', text: '#ffffff' },
+      { name: 'Edukasi Cerah', hint: 'Terang & Bersih', bg: '#f8fafc', accent: '#4f46e5', text: '#0f172a' }
+    ];
+
+    /* =========================================================================
+       3. GAME STATE & PERSISTENCE
+    ========================================================================= */
+    const GameState = {
+      currentScreen: 'main-menu',
+      unlockedMissionId: 1,
+      totalPoints: 0,
+      completedMissions: {}, // { [missionId]: { score, points, imageDataUrl, title } }
+      activeMissionId: 1,
+      drafts: {}, // Saves user edits per mission so revision keeps work intact
+      selectedElement: 'title', // 'title' | 'subtitle' | 'info' | 'icon_0' ...
+      settings: {
+        sfx: true,
+        sensitivity: 1.0,
+        highQuality: true
+      }
+    };
+
+    function loadSavedProgress() {
+      try {
+        const raw = localStorage.getItem('pixel_design_world_save_v1');
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed.unlockedMissionId) GameState.unlockedMissionId = parsed.unlockedMissionId;
+          if (typeof parsed.totalPoints === 'number') GameState.totalPoints = parsed.totalPoints;
+          if (parsed.completedMissions) GameState.completedMissions = parsed.completedMissions;
+        }
+      } catch (e) {
+        console.warn('Save data tidak dimuat:', e);
+      }
+    }
+
+    function persistProgress() {
+      try {
+        localStorage.setItem('pixel_design_world_save_v1', JSON.stringify({
+          unlockedMissionId: GameState.unlockedMissionId,
+          totalPoints: GameState.totalPoints,
+          completedMissions: GameState.completedMissions
+        }));
+      } catch (e) {
+        console.warn('Gagal menyimpan progres:', e);
+      }
+    }
+
+    function getActiveMission() {
+      return MISSIONS.find(m => m.id === GameState.activeMissionId) || MISSIONS[0];
+    }
+
+    function getActiveDraft() {
+      const m = getActiveMission();
+      if (!GameState.drafts[m.id]) {
+        GameState.drafts[m.id] = JSON.parse(JSON.stringify(m.defaultDraft));
+      }
+      return GameState.drafts[m.id];
+    }
+
+    /* =========================================================================
+       4. THREE.JS 3D MINECRAFT-STYLE VOXEL WORLD ENGINE
+    ========================================================================= */
+    let scene, camera, renderer, sunLight;
+    let playerGroup, playerParts = {};
+    let clouds = [];
+    let workshopBeacon;
+    const keysPressed = {};
+    let isDraggingCamera = false;
+    let prevMouseX = 0, prevMouseY = 0;
+    let cameraYaw = 0.65;
+    let cameraPitch = 0.38;
+    const cameraDistance = 15;
+
+    const playerPhysics = {
+      x: 0,
+      y: 0.5,
+      z: 6,
+      vy: 0,
+      onGround: true,
+      walkCycle: 0
+    };
+
+    // Key landmarks in the 3D Voxel World
+    const WORLD_BUILDINGS = {
+      studio: { x: 0, z: -8, label: '🛠 STUDIO DESAIN (WORKSHOP)', color: '#f59e0b', spawnX: 0, spawnZ: -2 },
+      sekolah: { x: -13, z: 3, label: '🏫 SEKOLAH (MISI 1)', color: '#38bdf8', spawnX: -8, spawnZ: 3 },
+      umkm: { x: 13, z: 3, label: '☕ KEDAI UMKM (MISI 2)', color: '#d97706', spawnX: 8, spawnZ: 3 },
+      toko: { x: 0, z: 14, label: '🛍 TOKO WARNA KITA (MISI 3)', color: '#f43f5e', spawnX: 0, spawnZ: 9 }
+    };
+
+    const buildingLabelAnchors = [];
+
+    // Procedural Pixel Art Texture Generator (Zero External Images!)
+    function createVoxelTexture(baseHex, noiseHex1, noiseHex2, pattern = 'noise') {
+      const c = document.createElement('canvas');
+      c.width = 16;
+      c.height = 16;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(0, 0, 16, 16);
+
+      for (let y = 0; y < 16; y++) {
+        for (let x = 0; x < 16; x++) {
+          const r = ((x * 37 + y * 17) % 11) / 11;
+          if (pattern === 'grass-side') {
+            if (y < 4 || (y === 4 && (x % 2 === 0))) {
+              ctx.fillStyle = r > 0.5 ? '#52a435' : '#448c2b';
+              ctx.fillRect(x, y, 1, 1);
+            } else {
+              ctx.fillStyle = r > 0.6 ? noiseHex1 : (r < 0.3 ? noiseHex2 : baseHex);
+              ctx.fillRect(x, y, 1, 1);
+            }
+          } else if (pattern === 'bricks') {
+            if (y % 4 === 0 || ((x + (Math.floor(y / 4) * 4)) % 8 === 0)) {
+              ctx.fillStyle = noiseHex2;
+              ctx.fillRect(x, y, 1, 1);
+            } else if (r > 0.65) {
+              ctx.fillStyle = noiseHex1;
+              ctx.fillRect(x, y, 1, 1);
+            }
+          } else if (pattern === 'planks') {
+            if (y % 4 === 0) {
+              ctx.fillStyle = noiseHex2;
+              ctx.fillRect(x, y, 1, 1);
+            } else if (r > 0.6) {
+              ctx.fillStyle = noiseHex1;
+              ctx.fillRect(x, y, 1, 1);
+            }
+          } else if (pattern === 'glass') {
+            ctx.fillStyle = '#bae6fd';
+            ctx.fillRect(0, 0, 16, 16);
+            ctx.fillStyle = '#38bdf8';
+            ctx.fillRect(0, 0, 16, 1);
+            ctx.fillRect(0, 15, 16, 1);
+            ctx.fillRect(0, 0, 1, 16);
+            ctx.fillRect(15, 0, 1, 16);
+            ctx.fillStyle = '#ffffff';
+            ctx.fillRect(3, 3, 3, 1);
+            ctx.fillRect(3, 4, 1, 2);
+            break;
+          } else {
+            if (r > 0.68) {
+              ctx.fillStyle = noiseHex1;
+              ctx.fillRect(x, y, 1, 1);
+            } else if (r < 0.28) {
+              ctx.fillStyle = noiseHex2;
+              ctx.fillRect(x, y, 1, 1);
+            }
+          }
+        }
+      }
+
+      const tex = new THREE.CanvasTexture(c);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      return tex;
+    }
+
+    function initVoxelWorld() {
+      const container = document.getElementById('three-container');
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color('#7dd3fc');
+      scene.fog = new THREE.Fog('#7dd3fc', 28, 65);
+
+      camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.1, 120);
+      renderer = new THREE.WebGLRenderer({ antialias: false });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.BasicShadowMap;
+      container.appendChild(renderer.domElement);
+
+      // Lighting
+      const ambient = new THREE.AmbientLight(0xffffff, 0.65);
+      scene.add(ambient);
+
+      sunLight = new THREE.DirectionalLight(0xfffbeb, 0.85);
+      sunLight.position.set(18, 28, 14);
+      sunLight.castShadow = true;
+      sunLight.shadow.mapSize.width = 1024;
+      sunLight.shadow.mapSize.height = 1024;
+      sunLight.shadow.camera.near = 2;
+      sunLight.shadow.camera.far = 70;
+      const d = 24;
+      sunLight.shadow.camera.left = -d;
+      sunLight.shadow.camera.right = d;
+      sunLight.shadow.camera.top = d;
+      sunLight.shadow.camera.bottom = -d;
+      scene.add(sunLight);
+
+      // Materials Library
+      const mats = {
+        grassTop: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#52a435', '#63ba43', '#418728') }),
+        grassSide: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#79553a', '#8c6547', '#61432c', 'grass-side') }),
+        dirt: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#79553a', '#8c6547', '#61432c') }),
+        stonePath: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#94a3b8', '#cbd5e1', '#64748b', 'bricks') }),
+        woodLog: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#5c3d28', '#6e4a31', '#472e1d') }),
+        planks: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#b47b44', '#c98e53', '#966332', 'planks') }),
+        leaves: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#2e7d32', '#388e3c', '#1b5e20') }),
+        glass: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#bae6fd', '#ffffff', '#38bdf8', 'glass') }),
+        // Building Theme Colors
+        studioWall: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#f8fafc', '#e2e8f0', '#cbd5e1', 'bricks') }),
+        studioRoof: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#4f46e5', '#6366f1', '#3730a3') }),
+        schoolWall: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#fef08a', '#fef9c3', '#fde047', 'bricks') }),
+        schoolRoof: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#dc2626', '#ef4444', '#991b1b') }),
+        umkmWall: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#92400e', '#b45309', '#78350f', 'planks') }),
+        umkmRoof: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#15803d', '#16a34a', '#166534') }),
+        tokoWall: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#ffe4e6', '#fecdd3', '#fda4af', 'bricks') }),
+        tokoRoof: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#e11d48', '#f43f5e', '#be123c') }),
+        goldBlock: new THREE.MeshLambertMaterial({ map: createVoxelTexture('#f59e0b', '#fbbf24', '#d97706') })
+      };
+
+      const grassBlockMaterials = [
+        mats.grassSide, mats.grassSide,
+        mats.grassTop, mats.dirt,
+        mats.grassSide, mats.grassSide
+      ];
+
+      const boxGeo = new THREE.BoxGeometry(1, 1, 1);
+
+      function addBlock(x, y, z, mat) {
+        const mesh = new THREE.Mesh(boxGeo, mat);
+        mesh.position.set(x, y, z);
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        scene.add(mesh);
+        return mesh;
+      }
+
+      // Build Ground Grid (36x36 Voxel Plaza)
+      for (let x = -18; x <= 18; x++) {
+        for (let z = -16; z <= 20; z++) {
+          const isMainRoad = (Math.abs(x) <= 1 && z >= -6 && z <= 12) || (Math.abs(z - 3) <= 1 && x >= -10 && x <= 10);
+          addBlock(x, 0, z, isMainRoad ? mats.stonePath : grassBlockMaterials);
+        }
+      }
+
+      // Helper to build a blocky voxel house/studio
+      function buildVoxelStructure(cx, cz, w, h, d, wallMat, roofMat, doorDir) {
+        const halfW = Math.floor(w / 2);
+        const halfD = Math.floor(d / 2);
+        for (let y = 1; y <= h; y++) {
+          for (let x = cx - halfW; x <= cx + halfW; x++) {
+            for (let z = cz - halfD; z <= cz + halfD; z++) {
+              const isEdgeX = x === cx - halfW || x === cx + halfW;
+              const isEdgeZ = z === cz - halfD || z === cz + halfD;
+              if (!isEdgeX && !isEdgeZ) continue;
+
+              // Door opening
+              if (y <= 2) {
+                if (doorDir === 'south' && z === cz + halfD && x === cx) continue;
+                if (doorDir === 'north' && z === cz - halfD && x === cx) continue;
+                if (doorDir === 'east' && x === cx + halfW && z === cz) continue;
+                if (doorDir === 'west' && x === cx - halfW && z === cz) continue;
+              }
+
+              // Windows on second row
+              if (y === 2 && ((x === cx - 1 || x === cx + 1) && isEdgeZ || (z === cz - 1 || z === cz + 1) && isEdgeX)) {
+                addBlock(x, y, z, mats.glass);
+              } else {
+                addBlock(x, y, z, wallMat);
+              }
+            }
+          }
+        }
+        // Stepped Pyramid Voxel Roof
+        for (let layer = 0; layer < 2; layer++) {
+          for (let x = cx - halfW - 1 + layer; x <= cx + halfW + 1 - layer; x++) {
+            for (let z = cz - halfD - 1 + layer; z <= cz + halfD + 1 - layer; z++) {
+              addBlock(x, h + 1 + layer, z, roofMat);
+            }
+          }
+        }
+      }
+
+      // 1. STUDIO DESAIN (Center North - Main Workshop Hub)
+      buildVoxelStructure(0, -8, 7, 4, 5, mats.studioWall, mats.studioRoof, 'south');
+      // Glowing Design Workbench outside Studio Desain
+      addBlock(0, 1, -4, mats.goldBlock);
+      const beaconGeo = new THREE.BoxGeometry(0.65, 0.65, 0.65);
+      workshopBeacon = new THREE.Mesh(beaconGeo, mats.goldBlock);
+      workshopBeacon.position.set(0, 2.2, -4);
+      scene.add(workshopBeacon);
+
+      // 2. SEKOLAH (West - Misi 1)
+      buildVoxelStructure(-13, 3, 5, 4, 7, mats.schoolWall, mats.schoolRoof, 'east');
+
+      // 3. TEMPAT USAHA UMKM KEDAI KOPI (East - Misi 2)
+      buildVoxelStructure(13, 3, 5, 3, 5, mats.umkmWall, mats.umkmRoof, 'west');
+
+      // 4. TOKO WARNA KITA (South - Misi 3)
+      buildVoxelStructure(0, 14, 7, 3, 5, mats.tokoWall, mats.tokoRoof, 'north');
+
+      // Voxel Trees around corners
+      function buildVoxelTree(tx, tz) {
+        for (let y = 1; y <= 3; y++) addBlock(tx, y, tz, mats.woodLog);
+        for (let y = 4; y <= 5; y++) {
+          const r = y === 4 ? 1 : 0;
+          for (let x = tx - r; x <= tx + r; x++) {
+            for (let z = tz - r; z <= tz + r; z++) {
+              addBlock(x, y, z, mats.leaves);
+            }
+          }
+        }
+      }
+      buildVoxelTree(-9, -9);
+      buildVoxelTree(9, -9);
+      buildVoxelTree(-10, 12);
+      buildVoxelTree(10, 12);
+
+      // Floating Blocky Clouds
+      const cloudMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9 });
+      for (let i = 0; i < 8; i++) {
+        const cGroup = new THREE.Group();
+        const c1 = new THREE.Mesh(new THREE.BoxGeometry(4, 0.9, 2.5), cloudMat);
+        const c2 = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.9, 3.5), cloudMat);
+        c2.position.set(1, 0.2, 0.5);
+        cGroup.add(c1, c2);
+        cGroup.position.set(-25 + i * 7.5, 13 + (i % 3) * 1.5, -14 + (i % 4) * 8);
+        scene.add(cGroup);
+        clouds.push(cGroup);
+      }
+
+      // Build Blocky 3D Voxel Player Character (Graphic Designer Avatar)
+      playerGroup = new THREE.Group();
+      const skinMat = new THREE.MeshLambertMaterial({ color: 0xfcd5b5 });
+      const hairMat = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+      const shirtMat = new THREE.MeshLambertMaterial({ color: 0x4f46e5 }); // DKV Designer Hoodie
+      const pantsMat = new THREE.MeshLambertMaterial({ color: 0x334155 });
+
+      const head = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.65, 0.65), skinMat);
+      head.position.y = 1.55;
+      head.castShadow = true;
+
+      const hair = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.22, 0.7), hairMat);
+      hair.position.y = 1.82;
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.75, 0.38), shirtMat);
+      torso.position.y = 0.88;
+      torso.castShadow = true;
+
+      const leftArm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.26), shirtMat);
+      leftArm.position.set(-0.46, 0.88, 0);
+      const rightArm = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.7, 0.26), shirtMat);
+      rightArm.position.set(0.46, 0.88, 0);
+
+      const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.55, 0.3), pantsMat);
+      leftLeg.position.set(-0.17, 0.28, 0);
+      const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.55, 0.3), pantsMat);
+      rightLeg.position.set(0.17, 0.28, 0);
+
+      playerParts = { leftArm, rightArm, leftLeg, rightLeg };
+      playerGroup.add(head, hair, torso, leftArm, rightArm, leftLeg, rightLeg);
+      playerGroup.position.set(playerPhysics.x, playerPhysics.y, playerPhysics.z);
+      scene.add(playerGroup);
+
+      // Create Floating HTML Labels for Buildings
+      const labelsLayer = document.getElementById('world-labels-layer');
+      Object.entries(WORLD_BUILDINGS).forEach(([key, b]) => {
+        const el = document.createElement('div');
+        el.className = 'world-label text-white';
+        el.style.backgroundColor = '#0f172a';
+        el.style.borderColor = b.color;
+        el.textContent = b.label;
+        labelsLayer.appendChild(el);
+        buildingLabelAnchors.push({
+          el,
+          pos: new THREE.Vector3(b.x, 6.2, b.z)
+        });
+      });
+
+      setup3DControls();
+    }
+
+    function setup3DControls() {
+      window.addEventListener('keydown', (e) => {
+        if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
+        keysPressed[e.code] = true;
+        if (e.code === 'Space' && GameState.currentScreen === 'brief-world' && playerPhysics.onGround) {
+          playerPhysics.vy = 0.22;
+          playerPhysics.onGround = false;
+          SoundFX.jump();
+        }
+      });
+
+      window.addEventListener('keyup', (e) => {
+        keysPressed[e.code] = false;
+      });
+
+      const threeEl = document.getElementById('three-container');
+      threeEl.addEventListener('mousedown', (e) => {
+        if (GameState.currentScreen === 'brief-world') {
+          isDraggingCamera = true;
+          prevMouseX = e.clientX;
+          prevMouseY = e.clientY;
+        }
+      });
+
+      window.addEventListener('mousemove', (e) => {
+        if (!isDraggingCamera || GameState.currentScreen !== 'brief-world') return;
+        const dx = e.clientX - prevMouseX;
+        const dy = e.clientY - prevMouseY;
+        prevMouseX = e.clientX;
+        prevMouseY = e.clientY;
+        cameraYaw -= dx * 0.007 * GameState.settings.sensitivity;
+        cameraPitch = Math.max(0.18, Math.min(0.95, cameraPitch + dy * 0.005 * GameState.settings.sensitivity));
+      });
+
+      window.addEventListener('mouseup', () => {
+        isDraggingCamera = false;
+      });
+
+      window.addEventListener('resize', () => {
+        if (!camera || !renderer) return;
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function setKey(code, state) {
+      keysPressed[code] = state;
+    }
+
+    function teleportPlayerToBuilding(buildingKey) {
+      const b = WORLD_BUILDINGS[buildingKey] || WORLD_BUILDINGS.studio;
+      playerPhysics.x = b.spawnX;
+      playerPhysics.z = b.spawnZ;
+      playerPhysics.y = 0.5;
+      playerPhysics.vy = 0;
+      if (playerGroup) {
+        playerGroup.position.set(playerPhysics.x, playerPhysics.y, playerPhysics.z);
+      }
+    }
+
+    function teleportToWorkshop() {
+      SoundFX.click();
+      teleportPlayerToBuilding('studio');
+    }
+
+    let stepSoundTimer = 0;
+    function updateVoxelSimulation(dt) {
+      // Animate floating clouds
+      clouds.forEach((c) => {
+        c.position.x += dt * 0.65;
+        if (c.position.x > 34) c.position.x = -34;
+      });
+
+      // Spin Workshop Golden Cube
+      if (workshopBeacon) {
+        workshopBeacon.rotation.y += dt * 1.8;
+        workshopBeacon.position.y = 2.25 + Math.sin(performance.now() * 0.004) * 0.18;
+      }
+
+      // Main Menu: gentle scenic orbit around the voxel town
+      if (GameState.currentScreen === 'main-menu') {
+        cameraYaw += dt * 0.16;
+        const cx = Math.sin(cameraYaw) * 21;
+        const cz = Math.cos(cameraYaw) * 21;
+        camera.position.set(cx, 12.5, cz);
+        camera.lookAt(0, 2, 1);
+      } else if (GameState.currentScreen === 'brief-world') {
+        // Rotate camera with Q / E
+        if (keysPressed['KeyQ']) cameraYaw += dt * 1.8 * GameState.settings.sensitivity;
+        if (keysPressed['KeyE']) cameraYaw -= dt * 1.8 * GameState.settings.sensitivity;
+
+        // Player movement relative to camera angle
+        let moveForward = 0;
+        let moveRight = 0;
+        if (keysPressed['KeyW'] || keysPressed['ArrowUp']) moveForward += 1;
+        if (keysPressed['KeyS'] || keysPressed['ArrowDown']) moveForward -= 1;
+        if (keysPressed['KeyD'] || keysPressed['ArrowRight']) moveRight += 1;
+        if (keysPressed['KeyA'] || keysPressed['ArrowLeft']) moveRight -= 1;
+
+        const isMoving = moveForward !== 0 || moveRight !== 0;
+        if (isMoving) {
+          const forwardX = -Math.sin(cameraYaw);
+          const forwardZ = -Math.cos(cameraYaw);
+          const rightX = Math.cos(cameraYaw);
+          const rightZ = -Math.sin(cameraYaw);
+
+          let vx = forwardX * moveForward + rightX * moveRight;
+          let vz = forwardZ * moveForward + rightZ * moveRight;
+          const len = Math.hypot(vx, vz) || 1;
+          vx = (vx / len) * 6.5 * dt;
+          vz = (vz / len) * 6.5 * dt;
+
+          // Keep player inside playable town plaza bounds
+          playerPhysics.x = Math.max(-16, Math.min(16, playerPhysics.x + vx));
+          playerPhysics.z = Math.max(-14, Math.min(18, playerPhysics.z + vz));
+
+          // Face movement direction
+          playerGroup.rotation.y = Math.atan2(vx, vz);
+
+          // Walk limb animation
+          playerPhysics.walkCycle += dt * 12;
+          const swing = Math.sin(playerPhysics.walkCycle) * 0.55;
+          playerParts.leftLeg.rotation.x = swing;
+          playerParts.rightLeg.rotation.x = -swing;
+          playerParts.leftArm.rotation.x = -swing;
+          playerParts.rightArm.rotation.x = swing;
+
+          stepSoundTimer += dt;
+          if (stepSoundTimer > 0.32 && playerPhysics.onGround) {
+            SoundFX.step();
+            stepSoundTimer = 0;
+          }
+        } else {
+          playerParts.leftLeg.rotation.x = 0;
+          playerParts.rightLeg.rotation.x = 0;
+          playerParts.leftArm.rotation.x = 0;
+          playerParts.rightArm.rotation.x = 0;
+        }
+
+        // Gravity & Jump
+        playerPhysics.y += playerPhysics.vy;
+        if (playerPhysics.y > 0.5) {
+          playerPhysics.vy -= 0.014;
+        } else {
+          playerPhysics.y = 0.5;
+          playerPhysics.vy = 0;
+          playerPhysics.onGround = true;
+        }
+
+        playerGroup.position.set(playerPhysics.x, playerPhysics.y, playerPhysics.z);
+
+        // Smooth Third-Person Camera follow
+        const camOffsetX = Math.sin(cameraYaw) * Math.cos(cameraPitch) * cameraDistance;
+        const camOffsetY = Math.sin(cameraPitch) * cameraDistance;
+        const camOffsetZ = Math.cos(cameraYaw) * Math.cos(cameraPitch) * cameraDistance;
+
+        camera.position.set(
+          playerPhysics.x + camOffsetX,
+          playerPhysics.y + camOffsetY,
+          playerPhysics.z + camOffsetZ
+        );
+        camera.lookAt(playerPhysics.x, playerPhysics.y + 1.4, playerPhysics.z);
+
+        // Check proximity to Studio Desain Workbench (x:0, z:-4)
+        const distToStudio = Math.hypot(playerPhysics.x - 0, playerPhysics.z - (-4));
+        const proxBanner = document.getElementById('studio-proximity-banner');
+        if (distToStudio < 3.6) {
+          proxBanner.classList.remove('hidden');
+        } else {
+          proxBanner.classList.add('hidden');
+        }
+      }
+
+      // Project 3D Building Labels onto 2D Screen
+      const showLabels = GameState.currentScreen === 'main-menu' || GameState.currentScreen === 'brief-world';
+      buildingLabelAnchors.forEach(({ el, pos }) => {
+        if (!showLabels) {
+          el.style.opacity = '0';
+          return;
+        }
+        const projected = pos.clone().project(camera);
+        if (projected.z > 1) {
+          el.style.opacity = '0';
+        } else {
+          const sx = (projected.x * 0.5 + 0.5) * window.innerWidth;
+          const sy = (-projected.y * 0.5 + 0.5) * window.innerHeight;
+          el.style.left = `${sx}px`;
+          el.style.top = `${sy}px`;
+          el.style.opacity = '0.92';
+        }
+      });
+    }
+
+    let lastFrameTime = performance.now();
+    function animateLoop() {
+      requestAnimationFrame(animateLoop);
+      const now = performance.now();
+      const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      updateVoxelSimulation(dt);
+      if (renderer && scene && camera) {
+        renderer.render(scene, camera);
+      }
+    }
+
+    /* =========================================================================
+       5. FLOWCHART NAVIGATION & UI STATE CONTROLLER
+    ========================================================================= */
+    const ALL_SCREENS = [
+      'screen-main-menu',
+      'screen-exit',
+      'screen-select-mission',
+      'screen-brief-world',
+      'screen-workshop',
+      'screen-eval-fail',
+      'screen-eval-success',
+      'screen-graduation'
+    ];
+
+    function setScreen(screenKey) {
+      GameState.currentScreen = screenKey;
+      ALL_SCREENS.forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.classList.add('hidden');
+      });
+
+      const target = document.getElementById('screen-' + screenKey);
+      if (target) target.classList.remove('hidden');
+
+      // Show HUD on all screens except Main Menu & Exit
+      const hud = document.getElementById('top-hud');
+      if (screenKey === 'main-menu' || screenKey === 'exit') {
+        hud.classList.add('hidden');
+      } else {
+        hud.classList.remove('hidden');
+      }
+
+      updateHudAndStepper();
+    }
+
+    function updateHudAndStepper() {
+      document.getElementById('hud-points').textContent = GameState.totalPoints;
+      const doneCount = Object.keys(GameState.completedMissions).length;
+      document.getElementById('hud-mission-count').textContent = `${doneCount} / 4`;
+
+      const stateNames = {
+        'select-mission': 'Tahap 1: Memilih Proyek Misi Desain',
+        'brief-world': `Tahap 2: Membaca Brief Klien (${getActiveMission().code})`,
+        'workshop': `Tahap 3: Design Workshop (${getActiveMission().formatLabel})`,
+        'eval-fail': 'Tahap 4: Pemeriksaan Desain — Perlu Revisi',
+        'eval-success': 'Tahap 4: Pemeriksaan Desain — Berhasil!',
+        'graduation': 'Tahap 5: Kelulusan Desainer DKV'
+      };
+      document.getElementById('hud-state-label').textContent = stateNames[GameState.currentScreen] || 'PIXEL DESIGN WORLD';
+
+      // Stepper pill highlights
+      const stepMap = {
+        'select-mission': 1,
+        'brief-world': 2,
+        'workshop': 3,
+        'eval-fail': 4,
+        'eval-success': 4,
+        'graduation': 5
+      };
+      const activeStep = stepMap[GameState.currentScreen] || 1;
+      for (let i = 1; i <= 5; i++) {
+        const pill = document.getElementById(`step-pill-${i}`);
+        if (!pill) continue;
+        if (i === activeStep) {
+          pill.className = 'px-2.5 py-0.5 rounded-md bg-emerald-600 text-white font-bold shadow';
+        } else if (i < activeStep) {
+          pill.className = 'px-2 py-0.5 rounded-md bg-indigo-950 text-indigo-300 border border-indigo-700';
+        } else {
+          pill.className = 'px-2 py-0.5 rounded-md bg-slate-800 text-slate-400';
+        }
+      }
+    }
+
+    // Flowchart Step 1 -> Step 2 (Play -> Pilih Misi Desain)
+    function goToSelectMission() {
+      SoundFX.click();
+      renderMissionCards();
+      setScreen('select-mission');
+    }
+
+    function returnToMainMenu() {
+      SoundFX.click();
+      setScreen('main-menu');
+    }
+
+    function openExitScreen() {
+      SoundFX.click();
+      setScreen('exit');
+    }
+
+    // Settings Modal Controls
+    function openSettingsModal() {
+      SoundFX.click();
+      document.getElementById('modal-settings').classList.remove('hidden');
+    }
+    function closeSettingsModal() {
+      SoundFX.click();
+      document.getElementById('modal-settings').classList.add('hidden');
+    }
+    function toggleSfxSetting() {
+      SoundFX.enabled = !SoundFX.enabled;
+      const btn = document.getElementById('setting-sfx-btn');
+      btn.textContent = SoundFX.enabled ? 'ON' : 'OFF';
+      btn.className = `voxel-btn px-4 py-1.5 rounded-lg ${SoundFX.enabled ? 'bg-emerald-600' : 'bg-slate-600'} text-white font-bold text-xs`;
+      if (SoundFX.enabled) SoundFX.click();
+    }
+    function updateSensitivitySetting(val) {
+      GameState.settings.sensitivity = parseFloat(val);
+      document.getElementById('setting-sens-val').textContent = `${GameState.settings.sensitivity.toFixed(1)}x`;
+    }
+    function toggleGraphicsSetting() {
+      SoundFX.click();
+      GameState.settings.highQuality = !GameState.settings.highQuality;
+      const btn = document.getElementById('setting-gfx-btn');
+      btn.textContent = GameState.settings.highQuality ? 'HIGH' : 'LOW';
+      if (renderer) {
+        renderer.shadowMap.enabled = GameState.settings.highQuality;
+      }
+    }
+    let resetConfirmPending = false;
+    function handleResetProgress() {
+      const btn = document.getElementById('setting-reset-btn');
+      if (!resetConfirmPending) {
+        resetConfirmPending = true;
+        btn.textContent = 'Klik Lagi!';
+        setTimeout(() => {
+          resetConfirmPending = false;
+          btn.textContent = 'Reset';
+        }, 3000);
+        return;
+      }
+      resetConfirmPending = false;
+      btn.textContent = 'Reset';
+      GameState.unlockedMissionId = 1;
+      GameState.totalPoints = 0;
+      GameState.completedMissions = {};
+      GameState.drafts = {};
+      localStorage.removeItem('pixel_design_world_save_v1');
+      SoundFX.fail();
+      updateHudAndStepper();
+      if (GameState.currentScreen === 'select-mission') renderMissionCards();
+      closeSettingsModal();
+    }
+
+    /* =========================================================================
+       6. RENDER MISSION SELECTION & BRIEF SCREEN
+    ========================================================================= */
+    function renderMissionCards() {
+      const grid = document.getElementById('missions-grid');
+      grid.innerHTML = '';
+
+      const allCompleted = Object.keys(GameState.completedMissions).length === MISSIONS.length;
+      const gradBtn = document.getElementById('btn-view-graduation');
+      if (allCompleted) gradBtn.classList.remove('hidden');
+      else gradBtn.classList.add('hidden');
+
+      MISSIONS.forEach((m) => {
+        const isUnlocked = m.id <= GameState.unlockedMissionId;
+        const completedData = GameState.completedMissions[m.id];
+
+        const card = document.createElement('div');
+        card.className = `voxel-card rounded-2xl p-5 flex flex-col justify-between gap-4 border-2 transition ${
+          isUnlocked
+            ? completedData
+              ? 'border-emerald-500/70 hover:border-emerald-400'
+              : 'border-amber-400/70 hover:border-amber-300'
+            : 'border-slate-800 opacity-65'
+        }`;
+
+        const statusBadge = completedData
+          ? `<span class="px-2.5 py-1 rounded-lg bg-emerald-600/30 border border-emerald-400 text-emerald-300 text-[11px] font-bold">✓ Selesai (${completedData.score}/100 • +${completedData.points} Poin)</span>`
+          : isUnlocked
+            ? `<span class="px-2.5 py-1 rounded-lg bg-amber-500/25 border border-amber-400 text-amber-300 text-[11px] font-bold">★ Tersedia</span>`
+            : `<span class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-400 text-[11px] font-bold">🔒 Terkunci</span>`;
+
+        card.innerHTML = `
+          <div class="space-y-2.5">
+            <div class="flex items-center justify-between gap-2">
+              <span class="font-pixel text-xs text-indigo-400">${m.code}</span>
+              ${statusBadge}
+            </div>
+            <div>
+              <h3 class="text-base sm:text-lg font-extrabold text-white">${m.title}</h3>
+              <p class="text-xs font-semibold text-amber-300 mt-0.5">Proyek: ${m.subject}</p>
+            </div>
+            <p class="text-xs text-slate-300 line-clamp-2 leading-relaxed">${m.problem}</p>
+            <div class="flex flex-wrap gap-2 pt-1 text-[11px]">
+              <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">📍 ${m.locationName}</span>
+              <span class="px-2 py-0.5 rounded bg-slate-800 text-slate-200 border border-slate-700">📐 ${m.formatLabel}</span>
+            </div>
+          </div>
+          <button ${!isUnlocked ? 'disabled' : ''} onclick="selectMission(${m.id})" class="voxel-btn w-full py-3 px-4 rounded-xl ${
+            isUnlocked ? (completedData ? 'bg-indigo-600' : 'bg-emerald-600') : 'bg-slate-700'
+          } text-white font-bold text-xs sm:text-sm">
+            ${!isUnlocked ? 'Selesaikan Misi Sebelumnya' : completedData ? 'Buka Brief & Edit Ulang' : 'Mulai Misi Desain ➔'}
+          </button>
+        `;
+        grid.appendChild(card);
+      });
+    }
+
+    // Flowchart Step 2 -> Step 3 (Pilih Misi -> Baca Brief & Permasalahan)
+    function selectMission(missionId) {
+      SoundFX.click();
+      GameState.activeMissionId = missionId;
+      const m = getActiveMission();
+
+      // Populate Brief UI
+      document.getElementById('brief-mission-tag').textContent = m.code;
+      document.getElementById('brief-title').textContent = `${m.title} (${m.subject})`;
+      document.getElementById('brief-client').textContent = `Klien: ${m.client}`;
+      document.getElementById('brief-format-badge').textContent = m.formatLabel;
+      document.getElementById('brief-problem').textContent = m.problem;
+      document.getElementById('brief-goal').textContent = m.goal;
+      document.getElementById('brief-dkv-rules').textContent = m.dkvRules;
+      document.getElementById('location-badge').textContent = m.locationName;
+
+      const reqList = document.getElementById('brief-requirements');
+      reqList.innerHTML = m.requirements.map(r => `<li>${r}</li>`).join('');
+
+      // Place 3D Voxel Player in front of mission's location building
+      teleportPlayerToBuilding(m.buildingKey);
+      setScreen('brief-world');
+    }
+
+    function backToBriefFromWorkshop() {
+      SoundFX.click();
+      setScreen('brief-world');
+    }
+
+    /* =========================================================================
+       7. DESIGN WORKSHOP (INTERACTIVE GRAPHIC DESIGN CANVAS EDITOR)
+    ========================================================================= */
+    let designCanvas, designCtx;
+    let isDraggingArtElement = false;
+    let dragOffsetX = 0, dragOffsetY = 0;
+
+    // Flowchart Step 3 -> Step 4 (Baca Brief -> Masuk ke Design Workshop)
+    function enterDesignWorkshop() {
+      SoundFX.click();
+      const m = getActiveMission();
+      const draft = getActiveDraft();
+
+      designCanvas = document.getElementById('design-canvas');
+      designCtx = designCanvas.getContext('2d');
+      designCanvas.width = m.canvasWidth;
+      designCanvas.height = m.canvasHeight;
+
+      document.getElementById('workshop-artboard-title').textContent = `${m.code}: ${m.formatLabel}`;
+
+      // Sync Input Fields with Draft
+      document.getElementById('input-text-title').value = draft.titleText;
+      document.getElementById('input-text-subtitle').value = draft.subtitleText;
+      document.getElementById('input-text-info').value = draft.infoText;
+
+      document.getElementById('slider-font-title').value = draft.titleSize;
+      document.getElementById('font-size-title-val').textContent = `${draft.titleSize} px`;
+      document.getElementById('slider-font-subtitle').value = draft.subtitleSize;
+      document.getElementById('font-size-subtitle-val').textContent = `${draft.subtitleSize} px`;
+      document.getElementById('slider-font-info').value = draft.infoSize;
+      document.getElementById('font-size-info-val').textContent = `${draft.infoSize} px`;
+
+      buildWorkshopToolUI();
+      selectCanvasElement('title');
+      switchWorkshopTab('template');
+      setScreen('workshop');
+      renderDesignCanvas(true);
+    }
+
+    function switchWorkshopTab(tabKey) {
+      SoundFX.click();
+      ['template', 'color', 'text', 'font', 'icon'].forEach((k) => {
+        const btn = document.getElementById(`wtab-${k}`);
+        const panel = document.getElementById(`wpanel-${k}`);
+        if (k === tabKey) {
+          btn.className = 'py-2 px-1 rounded-lg bg-indigo-600 text-white transition shadow';
+          panel.classList.remove('hidden');
+        } else {
+          btn.className = 'py-2 px-1 rounded-lg text-slate-300 hover:bg-slate-800 transition';
+          panel.classList.add('hidden');
+        }
+      });
+    }
+
+    function buildWorkshopToolUI() {
+      const m = getActiveMission();
+      const draft = getActiveDraft();
+
+      // 1. Templates
+      const tplContainer = document.getElementById('template-options');
+      tplContainer.innerHTML = m.templates.map(t => `
+        <button onclick="setDraftTemplate('${t.id}')" class="p-3 rounded-xl border text-left transition ${
+          draft.template === t.id
+            ? 'bg-indigo-600/30 border-indigo-400 text-white'
+            : 'bg-slate-800/80 border-slate-700 text-slate-300 hover:border-slate-500'
+        }">
+          <div class="flex items-center justify-between">
+            <span class="font-bold text-xs text-white">${t.name}</span>
+            ${draft.template === t.id ? '<span class="text-[10px] px-2 py-0.5 rounded bg-indigo-500 text-white font-bold">Aktif</span>' : ''}
+          </div>
+          <p class="text-[11px] text-slate-400 mt-1">${t.desc}</p>
+        </button>
+      `).join('');
+
+      // 2. Color Swatches & Harmonies
+      const presetsContainer = document.getElementById('color-harmony-presets');
+      presetsContainer.innerHTML = HARMONY_PRESETS.map((p, idx) => `
+        <button onclick="applyColorHarmony(${idx})" class="p-2 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-600 text-left space-y-1">
+          <div class="flex gap-1">
+            <span class="w-4 h-4 rounded border border-white/30" style="background:${p.bg}"></span>
+            <span class="w-4 h-4 rounded border border-white/30" style="background:${p.accent}"></span>
+            <span class="w-4 h-4 rounded border border-white/30" style="background:${p.text}"></span>
+          </div>
+          <span class="block font-bold text-[11px] text-white leading-tight">${p.name}</span>
+          <span class="block text-[10px] text-amber-300">${p.hint}</span>
+        </button>
+      `).join('');
+
+      renderSwatchRow('bg-color-swatches', CURATED_SWATCHES.bg, draft.bgColor, 'bgColor');
+      renderSwatchRow('accent-color-swatches', CURATED_SWATCHES.accent, draft.accentColor, 'accentColor');
+      renderSwatchRow('text-color-swatches', CURATED_SWATCHES.text, draft.textColor, 'textColor');
+      updateContrastIndicator();
+
+      // 3. Icon Library
+      const iconGrid = document.getElementById('icon-library-grid');
+      iconGrid.innerHTML = m.icons.map(ic => `
+        <button onclick="addIconToCanvas('${ic.id}', '${ic.name}', '${ic.category}')" class="p-2.5 rounded-xl bg-slate-800 hover:bg-indigo-600/40 border border-slate-600 hover:border-indigo-400 flex items-center gap-2.5 text-left transition">
+          <span class="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center text-amber-300 font-bold text-sm border border-slate-700">+</span>
+          <div>
+            <span class="block font-bold text-white text-xs">${ic.name}</span>
+            <span class="text-[10px] text-emerald-300">Klik Tambah</span>
+          </div>
+        </button>
+      `).join('');
+
+      refreshActiveIconsList();
+    }
+
+    function renderSwatchRow(containerId, colors, activeHex, propName) {
+      const container = document.getElementById(containerId);
+      container.innerHTML = colors.map(hex => `
+        <button onclick="setDraftColor('${propName}', '${hex}')" class="w-7 h-7 rounded-lg border-2 transition ${
+          activeHex.toLowerCase() === hex.toLowerCase() ? 'border-amber-400 scale-110 shadow-lg' : 'border-slate-600'
+        }" style="background:${hex}" title="${hex}"></button>
+      `).join('');
+    }
+
+    function setDraftTemplate(tplId) {
+      SoundFX.click();
+      getActiveDraft().template = tplId;
+      buildWorkshopToolUI();
+      renderDesignCanvas(true);
+    }
+
+    function setDraftColor(prop, hex) {
+      SoundFX.click();
+      getActiveDraft()[prop] = hex;
+      buildWorkshopToolUI();
+      renderDesignCanvas(true);
+    }
+
+    function applyColorHarmony(presetIdx) {
+      SoundFX.click();
+      const p = HARMONY_PRESETS[presetIdx];
+      const draft = getActiveDraft();
+      draft.bgColor = p.bg;
+      draft.accentColor = p.accent;
+      draft.textColor = p.text;
+      buildWorkshopToolUI();
+      renderDesignCanvas(true);
+    }
+
+    // Color Theory WCAG Luminance Contrast Calculation
+    function getLuminance(hex) {
+      const clean = hex.replace('#', '');
+      const rgb = [0, 2, 4].map(i => {
+        let v = parseInt(clean.substr(i, 2), 16) / 255;
+        return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+      });
+      return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2];
+    }
+
+    function getContrastRatio(hex1, hex2) {
+      const l1 = getLuminance(hex1);
+      const l2 = getLuminance(hex2);
+      const brightest = Math.max(l1, l2);
+      const darkest = Math.min(l1, l2);
+      return (brightest + 0.05) / (darkest + 0.05);
+    }
+
+    function updateContrastIndicator() {
+      const draft = getActiveDraft();
+      const ratio = getContrastRatio(draft.bgColor, draft.textColor);
+      const box = document.getElementById('contrast-indicator');
+      const badge = document.getElementById('contrast-score-badge');
+      if (ratio >= 4.5) {
+        box.className = 'p-2.5 rounded-xl bg-emerald-950/60 border border-emerald-500/40 flex items-center justify-between';
+        badge.className = 'px-2 py-0.5 rounded bg-emerald-600 text-white font-bold';
+        badge.textContent = `Sangat Baik (${ratio.toFixed(1)}:1)`;
+      } else if (ratio >= 3.0) {
+        box.className = 'p-2.5 rounded-xl bg-amber-950/60 border border-amber-500/40 flex items-center justify-between';
+        badge.className = 'px-2 py-0.5 rounded bg-amber-600 text-white font-bold';
+        badge.textContent = `Cukup (${ratio.toFixed(1)}:1)`;
+      } else {
+        box.className = 'p-2.5 rounded-xl bg-rose-950/60 border border-rose-500/40 flex items-center justify-between';
+        badge.className = 'px-2 py-0.5 rounded bg-rose-600 text-white font-bold';
+        badge.textContent = `Rendah (${ratio.toFixed(1)}:1)`;
+      }
+    }
+
+    function updateDesignText(field, value) {
+      const draft = getActiveDraft();
+      if (field === 'title') draft.titleText = value;
+      if (field === 'subtitle') draft.subtitleText = value;
+      if (field === 'info') draft.infoText = value;
+      renderDesignCanvas(true);
+    }
+
+    function setFontFamily(family) {
+      SoundFX.click();
+      getActiveDraft().fontFamily = family;
+      renderDesignCanvas(true);
+    }
+
+    function setFontSize(field, size) {
+      const num = parseInt(size, 10);
+      const draft = getActiveDraft();
+      if (field === 'title') {
+        draft.titleSize = num;
+        document.getElementById('font-size-title-val').textContent = `${num} px`;
+      } else if (field === 'subtitle') {
+        draft.subtitleSize = num;
+        document.getElementById('font-size-subtitle-val').textContent = `${num} px`;
+      } else if (field === 'info') {
+        draft.infoSize = num;
+        document.getElementById('font-size-info-val').textContent = `${num} px`;
+      }
+      renderDesignCanvas(true);
+    }
+
+    function addIconToCanvas(iconId, name, category) {
+      SoundFX.click();
+      const draft = getActiveDraft();
+      const offset = (draft.icons.length % 3) * 14;
+      draft.icons.push({
+        id: iconId,
+        name,
+        category,
+        x: 50 + (draft.icons.length === 0 ? 0 : (draft.icons.length % 2 === 0 ? -15 : 15)),
+        y: 50 + (offset > 14 ? 8 : 0),
+        scale: 1.0
+      });
+      refreshActiveIconsList();
+      selectCanvasElement(`icon_${draft.icons.length - 1}`);
+      renderDesignCanvas(true);
+    }
+
+    function clearAllIcons() {
+      SoundFX.click();
+      getActiveDraft().icons = [];
+      refreshActiveIconsList();
+      selectCanvasElement('title');
+      renderDesignCanvas(true);
+    }
+
+    function deleteSelectedIcon() {
+      if (!GameState.selectedElement.startsWith('icon_')) return;
+      SoundFX.click();
+      const idx = parseInt(GameState.selectedElement.split('_')[1], 10);
+      const draft = getActiveDraft();
+      draft.icons.splice(idx, 1);
+      refreshActiveIconsList();
+      selectCanvasElement('title');
+      renderDesignCanvas(true);
+    }
+
+    function refreshActiveIconsList() {
+      const draft = getActiveDraft();
+      const list = document.getElementById('active-icons-list');
+      const selectEl = document.getElementById('select-active-element');
+
+      // Rebuild dropdown options
+      selectEl.innerHTML = `
+        <option value="title">Teks: Judul Utama</option>
+        <option value="subtitle">Teks: Subjudul</option>
+        <option value="info">Teks: Informasi / Detail</option>
+        ${draft.icons.map((ic, idx) => `<option value="icon_${idx}">Ikon #${idx + 1}: ${ic.name}</option>`).join('')}
+      `;
+
+      if (draft.icons.length === 0) {
+        list.innerHTML = '<span class="text-slate-500 italic">Belum ada ikon ditambahkan</span>';
+      } else {
+        list.innerHTML = draft.icons.map((ic, idx) => `
+          <button onclick="selectCanvasElement('icon_${idx}')" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-600 text-amber-300 font-semibold text-[11px]">
+            #${idx + 1} ${ic.name}
+          </button>
+        `).join('');
+      }
+    }
+
+    function selectCanvasElement(elKey) {
+      GameState.selectedElement = elKey;
+      const draft = getActiveDraft();
+      const selectEl = document.getElementById('select-active-element');
+      if (selectEl) selectEl.value = elKey;
+
+      const labelMap = {
+        title: 'Judul Utama',
+        subtitle: 'Subjudul',
+        info: 'Informasi / Detail'
+      };
+
+      let pos = { x: 50, y: 50 };
+      const iconScaleBox = document.getElementById('icon-scale-control');
+      const delIconBtn = document.getElementById('btn-delete-selected-icon');
+
+      if (elKey.startsWith('icon_')) {
+        const idx = parseInt(elKey.split('_')[1], 10);
+        const ic = draft.icons[idx];
+        if (ic) {
+          pos = { x: ic.x, y: ic.y };
+          document.getElementById('selected-element-label').textContent = `Terpilih: Ikon ${ic.name}`;
+          iconScaleBox.classList.remove('hidden');
+          delIconBtn.classList.remove('hidden');
+          document.getElementById('slider-icon-scale').value = ic.scale;
+          document.getElementById('icon-scale-val').textContent = `${ic.scale.toFixed(1)}x`;
+        }
+      } else {
+        iconScaleBox.classList.add('hidden');
+        delIconBtn.classList.add('hidden');
+        document.getElementById('selected-element-label').textContent = `Terpilih: ${labelMap[elKey] || elKey}`;
+        if (elKey === 'title') pos = draft.titlePos;
+        if (elKey === 'subtitle') pos = draft.subtitlePos;
+        if (elKey === 'info') pos = draft.infoPos;
+      }
+
+      document.getElementById('slider-pos-x').value = Math.round(pos.x);
+      document.getElementById('pos-x-val').textContent = `${Math.round(pos.x)}%`;
+      document.getElementById('slider-pos-y').value = Math.round(pos.y);
+      document.getElementById('pos-y-val').textContent = `${Math.round(pos.y)}%`;
+
+      if (designCanvas) renderDesignCanvas(true);
+    }
+
+    function updateSelectedPosition(axis, percentVal) {
+      const val = parseFloat(percentVal);
+      const draft = getActiveDraft();
+      const elKey = GameState.selectedElement;
+
+      if (elKey === 'title') draft.titlePos[axis] = val;
+      else if (elKey === 'subtitle') draft.subtitlePos[axis] = val;
+      else if (elKey === 'info') draft.infoPos[axis] = val;
+      else if (elKey.startsWith('icon_')) {
+        const idx = parseInt(elKey.split('_')[1], 10);
+        if (draft.icons[idx]) draft.icons[idx][axis] = val;
+      }
+
+      document.getElementById(`pos-${axis}-val`).textContent = `${Math.round(val)}%`;
+      renderDesignCanvas(true);
+    }
+
+    function updateSelectedIconScale(scaleVal) {
+      if (!GameState.selectedElement.startsWith('icon_')) return;
+      const idx = parseInt(GameState.selectedElement.split('_')[1], 10);
+      const draft = getActiveDraft();
+      if (draft.icons[idx]) {
+        draft.icons[idx].scale = parseFloat(scaleVal);
+        document.getElementById('icon-scale-val').textContent = `${parseFloat(scaleVal).toFixed(1)}x`;
+        renderDesignCanvas(true);
+      }
+    }
+
+    function centerSelectedElement() {
+      SoundFX.click();
+      updateSelectedPosition('x', 50);
+      document.getElementById('slider-pos-x').value = 50;
+    }
+
+    /* =========================================================================
+       8. CUSTOM VECTOR ARTWORK & CANVAS RENDERER
+    ========================================================================= */
+    function drawCustomVectorIcon(ctx, iconId, cx, cy, scale, accentColor, textColor) {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.scale(scale, scale);
+
+      // Backing badge circle for crisp visibility
+      ctx.fillStyle = accentColor;
+      ctx.beginPath();
+      ctx.arc(0, 0, 34, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = '#ffffff';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#0f172a';
+      ctx.lineWidth = 2;
+
+      switch (iconId) {
+        case 'palette':
+          ctx.beginPath();
+          ctx.arc(0, 0, 18, 0, Math.PI * 1.75);
+          ctx.lineTo(0, 0);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillStyle = '#ef4444'; ctx.beginPath(); ctx.arc(-7, -7, 3, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(4, -9, 3, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fde047'; ctx.beginPath(); ctx.arc(-8, 5, 3, 0, Math.PI * 2); ctx.fill();
+          break;
+        case 'trophy':
+          ctx.fillRect(-10, -14, 20, 14);
+          ctx.fillRect(-3, 0, 6, 10);
+          ctx.fillRect(-11, 10, 22, 5);
+          break;
+        case 'music':
+          ctx.fillRect(-6, -14, 4, 22);
+          ctx.fillRect(6, -16, 4, 22);
+          ctx.fillRect(-6, -16, 16, 5);
+          ctx.beginPath(); ctx.arc(-8, 9, 5, 0, Math.PI * 2); ctx.fill();
+          ctx.beginPath(); ctx.arc(4, 7, 5, 0, Math.PI * 2); ctx.fill();
+          break;
+        case 'book':
+          ctx.fillRect(-16, -12, 15, 24);
+          ctx.fillRect(1, -12, 15, 24);
+          break;
+        case 'cup':
+          ctx.fillRect(-12, -6, 22, 18);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 3;
+          ctx.strokeRect(10, -3, 6, 10);
+          ctx.beginPath();
+          ctx.moveTo(-5, -11); ctx.lineTo(-5, -18);
+          ctx.moveTo(3, -11); ctx.lineTo(3, -18);
+          ctx.stroke();
+          break;
+        case 'bean':
+          ctx.beginPath();
+          ctx.ellipse(0, 0, 12, 17, 0.3, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = accentColor;
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.moveTo(-2, -14); ctx.quadraticCurveTo(4, 0, -2, 14);
+          ctx.stroke();
+          break;
+        case 'leaf':
+          ctx.beginPath();
+          ctx.moveTo(-14, 12);
+          ctx.quadraticCurveTo(-14, -14, 14, -14);
+          ctx.quadraticCurveTo(14, 14, -14, 12);
+          ctx.fill();
+          break;
+        case 'star':
+          ctx.beginPath();
+          for (let i = 0; i < 5; i++) {
+            const a1 = (i * 72 - 90) * Math.PI / 180;
+            const a2 = ((i * 72 + 36) - 90) * Math.PI / 180;
+            ctx.lineTo(Math.cos(a1) * 18, Math.sin(a1) * 18);
+            ctx.lineTo(Math.cos(a2) * 8, Math.sin(a2) * 8);
+          }
+          ctx.closePath();
+          ctx.fill();
+          break;
+        case 'tag':
+          ctx.font = 'bold 18px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('50%', 0, 1);
+          break;
+        case 'bag':
+          ctx.fillRect(-13, -6, 26, 20);
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(0, -6, 7, Math.PI, 0);
+          ctx.stroke();
+          break;
+        case 'pencil':
+          ctx.save();
+          ctx.rotate(-0.75);
+          ctx.fillRect(-16, -4, 28, 8);
+          ctx.beginPath();
+          ctx.moveTo(12, -4); ctx.lineTo(20, 0); ctx.lineTo(12, 4);
+          ctx.fill();
+          ctx.restore();
+          break;
+        case 'megaphone':
+          ctx.beginPath();
+          ctx.moveTo(-14, -5); ctx.lineTo(12, -14); ctx.lineTo(12, 14); ctx.lineTo(-14, 5);
+          ctx.closePath();
+          ctx.fill();
+          ctx.fillRect(-10, 5, 5, 10);
+          break;
+        case 'colorwheel':
+          const wheelCols = ['#ef4444', '#f59e0b', '#eab308', '#22c55e', '#3b82f6', '#a855f7'];
+          wheelCols.forEach((col, i) => {
+            ctx.fillStyle = col;
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, 18, (i * Math.PI) / 3, ((i + 1) * Math.PI) / 3);
+            ctx.closePath();
+            ctx.fill();
+          });
+          break;
+        case 'bulb':
+          ctx.beginPath();
+          ctx.arc(0, -4, 12, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillRect(-6, 8, 12, 7);
+          break;
+        case 'chart':
+          ctx.fillRect(-14, 2, 6, 12);
+          ctx.fillRect(-3, -6, 6, 20);
+          ctx.fillRect(8, -14, 6, 28);
+          break;
+        case 'typo':
+        default:
+          ctx.font = 'bold 20px serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('Aa', 0, 1);
+          break;
+      }
+
+      ctx.restore();
+    }
+
+    function wrapCanvasText(ctx, text, maxWidth) {
+      const words = (text || '').split(' ');
+      const lines = [];
+      let current = '';
+      for (const w of words) {
+        const test = current ? `${current} ${w}` : w;
+        if (ctx.measureText(test).width > maxWidth && current) {
+          lines.push(current);
+          current = w;
+        } else {
+          current = test;
+        }
+      }
+      if (current) lines.push(current);
+      return lines;
+    }
+
+    function renderDesignCanvas(showSelectionGuides = true) {
+      if (!designCanvas || !designCtx) return;
+      const m = getActiveMission();
+      const draft = getActiveDraft();
+      const W = designCanvas.width;
+      const H = designCanvas.height;
+      const ctx = designCtx;
+
+      // 1. Background Fill
+      ctx.fillStyle = draft.bgColor;
+      ctx.fillRect(0, 0, W, H);
+
+      // 2. Template Structural Graphics
+      ctx.save();
+      if (draft.template === 'classic') {
+        // Double symmetrical border + subtle header/footer bands
+        ctx.strokeStyle = draft.accentColor;
+        ctx.lineWidth = 6;
+        ctx.strokeRect(16, 16, W - 32, H - 32);
+        ctx.lineWidth = 2;
+        ctx.strokeRect(24, 24, W - 48, H - 48);
+
+        if (m.id === 2) {
+          // Logo circular emblem ring
+          ctx.beginPath();
+          ctx.arc(W / 2, H * 0.36, Math.min(W, H) * 0.23, 0, Math.PI * 2);
+          ctx.strokeStyle = draft.accentColor;
+          ctx.lineWidth = 5;
+          ctx.stroke();
+        }
+      } else if (draft.template === 'modern') {
+        // Bold geometric header & footer accent blocks
+        ctx.fillStyle = draft.accentColor;
+        ctx.globalAlpha = 0.22;
+        ctx.fillRect(0, 0, W, H * 0.36);
+        ctx.globalAlpha = 1;
+        ctx.fillRect(0, H - 18, W, 18);
+        ctx.fillRect(0, 0, 14, H);
+      } else if (draft.template === 'diagonal') {
+        // Dynamic diagonal slash
+        ctx.fillStyle = draft.accentColor;
+        ctx.globalAlpha = 0.25;
+        ctx.beginPath();
+        ctx.moveTo(0, H * 0.15);
+        ctx.lineTo(W, H * 0.42);
+        ctx.lineTo(W, H * 0.85);
+        ctx.lineTo(0, H * 0.58);
+        ctx.closePath();
+        ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.fillRect(0, 0, W, 12);
+      }
+      ctx.restore();
+
+      // 3. Draw Placed Vector Icons
+      draft.icons.forEach((ic, idx) => {
+        const ix = (ic.x / 100) * W;
+        const iy = (ic.y / 100) * H;
+        drawCustomVectorIcon(ctx, ic.id, ix, iy, ic.scale, draft.accentColor, draft.textColor);
+
+        if (showSelectionGuides && GameState.selectedElement === `icon_${idx}`) {
+          ctx.save();
+          ctx.strokeStyle = '#fde047';
+          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = 2;
+          const r = 38 * ic.scale;
+          ctx.strokeRect(ix - r, iy - r, r * 2, r * 2);
+          ctx.restore();
+        }
+      });
+
+      // 4. Draw Typography Elements (Title, Subtitle, Info)
+      const textItems = [
+        { key: 'title', text: draft.titleText, size: draft.titleSize, pos: draft.titlePos, weight: '800', color: draft.textColor },
+        { key: 'subtitle', text: draft.subtitleText, size: draft.subtitleSize, pos: draft.subtitlePos, weight: '600', color: draft.accentColor },
+        { key: 'info', text: draft.infoText, size: draft.infoSize, pos: draft.infoPos, weight: '600', color: draft.textColor }
+      ];
+
+      textItems.forEach((item) => {
+        const tx = (item.pos.x / 100) * W;
+        const ty = (item.pos.y / 100) * H;
+        ctx.save();
+        ctx.font = `${item.weight} ${item.size}px "${draft.fontFamily}", sans-serif`;
+        ctx.fillStyle = item.color;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        const lines = wrapCanvasText(ctx, item.text || '(Teks Kosong)', W * 0.84);
+        const lineHeight = item.size * 1.22;
+        const totalHeight = lines.length * lineHeight;
+
+        lines.forEach((line, lIdx) => {
+          const ly = ty - totalHeight / 2 + lineHeight / 2 + lIdx * lineHeight;
+          ctx.fillText(line, tx, ly);
+        });
+
+        if (showSelectionGuides && GameState.selectedElement === item.key) {
+          const maxLineW = Math.max(80, ...lines.map(l => ctx.measureText(l).width));
+          ctx.strokeStyle = '#fde047';
+          ctx.setLineDash([5, 4]);
+          ctx.lineWidth = 2;
+          ctx.strokeRect(tx - maxLineW / 2 - 10, ty - totalHeight / 2 - 6, maxLineW + 20, totalHeight + 12);
+        }
+        ctx.restore();
+      });
+    }
+
+    // Direct Canvas Drag-and-Drop Positioning
+    function initCanvasDragHandlers() {
+      const canvas = document.getElementById('design-canvas');
+
+      function getCanvasCoords(clientX, clientY) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        return {
+          x: (clientX - rect.left) * scaleX,
+          y: (clientY - rect.top) * scaleY
+        };
+      }
+
+      function onPointerDown(clientX, clientY) {
+        const pt = getCanvasCoords(clientX, clientY);
+        const draft = getActiveDraft();
+        const W = canvas.width;
+        const H = canvas.height;
+
+        // Check icons first (top layer)
+        for (let i = draft.icons.length - 1; i >= 0; i--) {
+          const ic = draft.icons[i];
+          const ix = (ic.x / 100) * W;
+          const iy = (ic.y / 100) * H;
+          if (Math.hypot(pt.x - ix, pt.y - iy) <= 38 * ic.scale) {
+            selectCanvasElement(`icon_${i}`);
+            isDraggingArtElement = true;
+            dragOffsetX = pt.x - ix;
+            dragOffsetY = pt.y - iy;
+            return;
+          }
+        }
+
+        // Check text blocks
+        const targets = [
+          { key: 'title', pos: draft.titlePos, hitH: draft.titleSize * 1.4 },
+          { key: 'subtitle', pos: draft.subtitlePos, hitH: draft.subtitleSize * 1.5 },
+          { key: 'info', pos: draft.infoPos, hitH: draft.infoSize * 1.8 }
+        ];
+
+        for (const t of targets) {
+          const tx = (t.pos.x / 100) * W;
+          const ty = (t.pos.y / 100) * H;
+          if (Math.abs(pt.x - tx) <= W * 0.42 && Math.abs(pt.y - ty) <= Math.max(24, t.hitH)) {
+            selectCanvasElement(t.key);
+            isDraggingArtElement = true;
+            dragOffsetX = pt.x - tx;
+            dragOffsetY = pt.y - ty;
+            return;
+          }
+        }
+      }
+
+      function onPointerMove(clientX, clientY) {
+        if (!isDraggingArtElement) return;
+        const pt = getCanvasCoords(clientX, clientY);
+        const W = canvas.width;
+        const H = canvas.height;
+
+        const newPctX = Math.max(10, Math.min(90, ((pt.x - dragOffsetX) / W) * 100));
+        const newPctY = Math.max(8, Math.min(92, ((pt.y - dragOffsetY) / H) * 100));
+
+        updateSelectedPosition('x', newPctX);
+        updateSelectedPosition('y', newPctY);
+        document.getElementById('slider-pos-x').value = Math.round(newPctX);
+        document.getElementById('slider-pos-y').value = Math.round(newPctY);
+      }
+
+      canvas.addEventListener('mousedown', (e) => onPointerDown(e.clientX, e.clientY));
+      window.addEventListener('mousemove', (e) => onPointerMove(e.clientX, e.clientY));
+      window.addEventListener('mouseup', () => { isDraggingArtElement = false; });
+
+      canvas.addEventListener('touchstart', (e) => {
+        if (e.touches.length > 0) {
+          e.preventDefault();
+          onPointerDown(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: false });
+      window.addEventListener('touchmove', (e) => {
+        if (isDraggingArtElement && e.touches.length > 0) {
+          onPointerMove(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      });
+      window.addEventListener('touchend', () => { isDraggingArtElement = false; });
+    }
+
+    // Preview Modal & Brief Drawer Modal
+    function openDesignPreviewModal() {
+      SoundFX.click();
+      renderDesignCanvas(false);
+      const dataUrl = designCanvas.toDataURL('image/png');
+      renderDesignCanvas(true);
+      document.getElementById('preview-image-el').src = dataUrl;
+      document.getElementById('modal-preview').classList.remove('hidden');
+    }
+    function closeDesignPreviewModal() {
+      SoundFX.click();
+      document.getElementById('modal-preview').classList.add('hidden');
+    }
+
+    function openBriefDrawerModal() {
+      SoundFX.click();
+      const m = getActiveMission();
+      document.getElementById('drawer-brief-content').innerHTML = `
+        <div class="p-3 rounded-xl bg-slate-800 border border-slate-700">
+          <p class="font-bold text-amber-300 mb-1">${m.code}: ${m.title}</p>
+          <p class="text-slate-300">${m.goal}</p>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-800 border border-slate-700">
+          <p class="font-bold text-emerald-300 mb-1">Informasi & Elemen Wajib:</p>
+          <ul class="list-disc pl-4 space-y-1">${m.requirements.map(r => `<li>${r}</li>`).join('')}</ul>
+        </div>
+        <div class="p-3 rounded-xl bg-slate-800 border border-slate-700">
+          <p class="font-bold text-indigo-300 mb-1">Ketentuan Visual DKV:</p>
+          <p>${m.dkvRules}</p>
+        </div>
+      `;
+      document.getElementById('modal-brief-drawer').classList.remove('hidden');
+    }
+    function closeBriefDrawerModal() {
+      SoundFX.click();
+      document.getElementById('modal-brief-drawer').classList.add('hidden');
+    }
+
+    /* =========================================================================
+       9. AUTOMATED DKV DESIGN EVALUATION & 5-ASPECT GRADING SYSTEM
+    ========================================================================= */
+    // Flowchart Step 4 -> Step 5 (Buat dan Simpan Desain -> Apakah Desain Sesuai Brief?)
+    function saveAndEvaluateDesign() {
+      const m = getActiveMission();
+      const draft = getActiveDraft();
+
+      // Render clean artwork without selection boxes
+      renderDesignCanvas(false);
+      const savedArtworkUrl = designCanvas.toDataURL('image/png');
+      renderDesignCanvas(true);
+
+      const titleLower = (draft.titleText || '').trim().toLowerCase();
+      const subtitleLower = (draft.subtitleText || '').trim().toLowerCase();
+      const infoLower = (draft.infoText || '').trim().toLowerCase();
+
+      const checks = [];
+
+      // Check 1: Kelengkapan Informasi (Title, Subtitle, Info & Required Keywords)
+      const hasTitleKeyword = m.requiredKeywordsTitle.some(kw => titleLower.includes(kw));
+      const hasInfoKeyword = m.requiredKeywordsInfo.some(kw => infoLower.includes(kw));
+      const hasSubtitle = subtitleLower.length >= 4;
+
+      if (titleLower.length >= 3 && hasTitleKeyword && hasSubtitle && infoLower.length >= 5 && hasInfoKeyword) {
+        checks.push({
+          passed: true,
+          label: 'Kelengkapan Informasi & Kata Kunci Brief',
+          detail: 'Judul, subjudul, dan informasi wajib sesuai brief telah tercantum lengkap.'
+        });
+      } else {
+        let reason = 'Pastikan Judul, Subjudul, dan Informasi Wajib terisi lengkap.';
+        if (!hasTitleKeyword) {
+          reason = `Judul belum memuat kata kunci wajib misi (${m.requiredKeywordsTitle.slice(0, 3).join(' / ').toUpperCase()}).`;
+        } else if (!hasInfoKeyword) {
+          reason = `Kolom Informasi belum memuat detail wajib (contoh: ${m.requiredKeywordsInfo.slice(0, 3).join(', ')}).`;
+        } else if (!hasSubtitle) {
+          reason = 'Subjudul masih kosong atau terlalu singkat.';
+        }
+        checks.push({
+          passed: false,
+          label: 'Kelengkapan Informasi & Kata Kunci Brief',
+          detail: reason
+        });
+      }
+
+      // Check 2: Kesesuaian Tema & Elemen Wajib (Icons)
+      const hasMatchingIcon = draft.icons.some(ic => m.allowedIconCategories.includes(ic.category));
+      if (hasMatchingIcon) {
+        checks.push({
+          passed: true,
+          label: 'Elemen Visual & Ikon Tema Misi',
+          detail: `Menggunakan ${draft.icons.length} ikon visual yang relevan dengan tema ${m.locationName}.`
+        });
+      } else {
+        checks.push({
+          passed: false,
+          label: 'Elemen Visual & Ikon Tema Misi',
+          detail: `Belum ada ikon bertema ${m.locationName}. Buka tab "Ikon" dan tambahkan minimal 1 ikon.`
+        });
+      }
+
+      // Check 3: Pemilihan Warna (Teori Warna & Kontras)
+      const contrastRatio = getContrastRatio(draft.bgColor, draft.textColor);
+      if (contrastRatio >= 3.2) {
+        checks.push({
+          passed: true,
+          label: 'Pemilihan Warna & Kontras',
+          detail: `Kontras warna teks dan latar belakang terbaca jelas (rasio ${contrastRatio.toFixed(1)}:1).`
+        });
+      } else {
+        checks.push({
+          passed: false,
+          label: 'Pemilihan Warna & Kontras',
+          detail: `Kontras warna teks dan background terlalu rendah (${contrastRatio.toFixed(1)}:1). Ubah warna agar teks kontras!`
+        });
+      }
+
+      // Check 4: Keterbacaan Tipografi (Hierarchy & Bounds)
+      const hierarchyValid = draft.titleSize >= 22 && draft.titleSize > draft.infoSize;
+      const withinBounds = draft.titlePos.y >= 8 && draft.titlePos.y <= 92 && draft.infoPos.y >= 8 && draft.infoPos.y <= 92;
+      if (hierarchyValid && withinBounds) {
+        checks.push({
+          passed: true,
+          label: 'Keterbacaan & Hirarki Tipografi',
+          detail: `Ukuran judul (${draft.titleSize}px) lebih menonjol dari teks isi (${draft.infoSize}px).`
+        });
+      } else {
+        checks.push({
+          passed: false,
+          label: 'Keterbacaan & Hirarki Tipografi',
+          detail: 'Ukuran Judul Utama harus minimal 22px dan lebih besar dari ukuran teks Informasi.'
+        });
+      }
+
+      // Check 5: Kreativitas & Komposisi (Separation of Elements)
+      const titleInfoDist = Math.hypot(draft.titlePos.x - draft.infoPos.x, draft.titlePos.y - draft.infoPos.y);
+      const titleSubDist = Math.hypot(draft.titlePos.x - draft.subtitlePos.x, draft.titlePos.y - draft.subtitlePos.y);
+      if (titleInfoDist >= 12 && titleSubDist >= 6) {
+        checks.push({
+          passed: true,
+          label: 'Komposisi & Tata Letak Ruang',
+          detail: 'Elemen teks dan ikon tertata proporsional tanpa saling bertumpuk.'
+        });
+      } else {
+        checks.push({
+          passed: false,
+          label: 'Komposisi & Tata Letak Ruang',
+          detail: 'Teks Judul, Subjudul, atau Informasi saling bertumpuk. Geser posisinya agar rapi!'
+        });
+      }
+
+      const allPassed = checks.every(c => c.passed);
+
+      if (!allPassed) {
+        // FLOWCHART BRANCH: JIKA TIDAK -> PERBAIKI DESAIN
+        SoundFX.fail();
+        document.getElementById('eval-fail-preview').src = savedArtworkUrl;
+        const listEl = document.getElementById('eval-fail-checklist');
+        listEl.innerHTML = checks.map(c => `
+          <div class="p-3 rounded-xl border ${
+            c.passed
+              ? 'bg-emerald-950/40 border-emerald-500/40 text-emerald-200'
+              : 'bg-rose-950/50 border-rose-500/60 text-rose-200'
+          }">
+            <div class="font-bold flex items-center gap-2">
+              <span>${c.passed ? '✅' : '❌'}</span>
+              <span>${c.label}</span>
+            </div>
+            <p class="mt-1 text-[11px] opacity-90 pl-6">${c.detail}</p>
+          </div>
+        `).join('');
+
+        setScreen('eval-fail');
+      } else {
+        // FLOWCHART BRANCH: JIKA YA -> DESAIN BERHASIL -> DAPATKAN POIN
+        SoundFX.success();
+        triggerConfetti();
+
+        // Calculate 5-aspect DKV scores (0-100)
+        const sInfo = Math.min(100, 84 + Math.min(16, Math.floor((titleLower.length + infoLower.length) / 3)));
+        const sTema = Math.min(100, 82 + Math.min(18, draft.icons.length * 9));
+        const sWarna = Math.min(100, Math.round(75 + Math.min(25, contrastRatio * 2.4)));
+        const sTipo = Math.min(100, 80 + Math.min(20, (draft.titleSize - draft.infoSize)));
+        const sKomposisi = Math.min(100, Math.round(80 + Math.min(20, titleInfoDist * 0.35)));
+
+        const finalScore = Math.round((sInfo + sTema + sWarna + sTipo + sKomposisi) / 5);
+        const earnedPoints = finalScore * 2;
+
+        // Award points (update cleanly if replaying a mission)
+        const prevMissionData = GameState.completedMissions[m.id];
+        if (prevMissionData) {
+          GameState.totalPoints = Math.max(0, GameState.totalPoints - prevMissionData.points) + earnedPoints;
+        } else {
+          GameState.totalPoints += earnedPoints;
+        }
+
+        GameState.completedMissions[m.id] = {
+          score: finalScore,
+          points: earnedPoints,
+          imageDataUrl: savedArtworkUrl,
+          title: `${m.code}: ${draft.titleText}`
+        };
+
+        // Unlock next mission sequentially
+        if (m.id < MISSIONS.length && GameState.unlockedMissionId <= m.id) {
+          GameState.unlockedMissionId = m.id + 1;
+        }
+
+        persistProgress();
+
+        // Render Success UI
+        document.getElementById('eval-success-preview').src = savedArtworkUrl;
+        document.getElementById('eval-earned-points').textContent = `+${earnedPoints}`;
+        document.getElementById('eval-total-score').textContent = `Nilai Akhir: ${finalScore} / 100`;
+        document.getElementById('eval-grade-badge').textContent =
+          finalScore >= 90 ? 'Predikat: A (Sangat Kompeten)' : 'Predikat: B+ (Kompeten)';
+
+        const breakdownItems = [
+          { name: '1. Kelengkapan Informasi', score: sInfo, color: 'bg-emerald-500' },
+          { name: '2. Kesesuaian dengan Tema', score: sTema, color: 'bg-sky-500' },
+          { name: '3. Pemilihan Warna', score: sWarna, color: 'bg-amber-500' },
+          { name: '4. Keterbacaan Tipografi', score: sTipo, color: 'bg-indigo-500' },
+          { name: '5. Kreativitas dan Komposisi', score: sKomposisi, color: 'bg-pink-500' }
+        ];
+
+        document.getElementById('eval-score-breakdown').innerHTML = breakdownItems.map(item => `
+          <div class="bg-slate-900/80 p-2.5 rounded-xl border border-slate-800 space-y-1">
+            <div class="flex justify-between font-bold">
+              <span class="text-slate-200">${item.name}</span>
+              <span class="text-white">${item.score} / 100</span>
+            </div>
+            <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden">
+              <div class="${item.color} h-full rounded-full" style="width: ${item.score}%"></div>
+            </div>
+          </div>
+        `).join('');
+
+        const allMissionsDone = Object.keys(GameState.completedMissions).length === MISSIONS.length;
+        document.getElementById('btn-next-mission').textContent = allMissionsDone
+          ? 'Lihat Kelulusan Akhir 🏆'
+          : 'Pilih Misi Berikutnya ➔';
+
+        setScreen('eval-success');
+      }
+    }
+
+    // Flowchart: Perbaiki Desain -> Kembali ke Design Workshop (with edits intact)
+    function returnToWorkshopForRevision() {
+      SoundFX.click();
+      setScreen('workshop');
+      renderDesignCanvas(true);
+    }
+
+    // Flowchart: Pilih Misi Berikutnya -> Pilih Misi or SELESAI
+    function proceedAfterMissionSuccess() {
+      SoundFX.click();
+      const allMissionsDone = Object.keys(GameState.completedMissions).length === MISSIONS.length;
+      if (allMissionsDone) {
+        goToGraduationScreen();
+      } else {
+        goToSelectMission();
+      }
+    }
+
+    function goToGraduationScreen() {
+      SoundFX.success();
+      triggerConfetti();
+      document.getElementById('grad-total-points').textContent = GameState.totalPoints;
+      document.getElementById('grad-rank-title').textContent =
+        GameState.totalPoints >= 720 ? 'Grandmaster Desainer DKV' : 'Desainer Muda Kompeten';
+
+      const gallery = document.getElementById('graduation-gallery');
+      gallery.innerHTML = MISSIONS.map((m) => {
+        const comp = GameState.completedMissions[m.id];
+        return `
+          <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-3 flex flex-col justify-between space-y-2">
+            <span class="font-pixel text-[10px] text-amber-400">${m.code}</span>
+            <div class="flex-1 flex items-center justify-center bg-slate-950 rounded-lg p-2">
+              ${comp ? `<img src="${comp.imageDataUrl}" alt="${m.title}" class="max-h-40 w-auto rounded" />` : ''}
+            </div>
+            <div>
+              <p class="font-bold text-xs text-white truncate">${m.title}</p>
+              <p class="text-[11px] text-emerald-400 font-semibold">Nilai: ${comp ? comp.score : 0}/100 (+${comp ? comp.points : 0} Poin)</p>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      setScreen('graduation');
+    }
+
+    /* =========================================================================
+       10. CELEBRATION VOXEL CONFETTI EFFECT
+    ========================================================================= */
+    function triggerConfetti() {
+      const c = document.getElementById('confetti-canvas');
+      const ctx = c.getContext('2d');
+      c.width = window.innerWidth;
+      c.height = window.innerHeight;
+
+      const colors = ['#52a435', '#f59e0b', '#38bdf8', '#f43f5e', '#a855f7', '#fde047'];
+      const pieces = Array.from({ length: 85 }, () => ({
+        x: Math.random() * c.width,
+        y: -20 - Math.random() * 200,
+        size: 6 + Math.random() * 7,
+        vy: 3 + Math.random() * 4.5,
+        vx: -2 + Math.random() * 4,
+        color: colors[Math.floor(Math.random() * colors.length)],
+        rot: Math.random() * Math.PI
+      }));
+
+      let frames = 0;
+      function stepConfetti() {
+        frames++;
+        ctx.clearRect(0, 0, c.width, c.height);
+        pieces.forEach((p) => {
+          p.x += p.vx;
+          p.y += p.vy;
+          p.rot += 0.08;
+          ctx.save();
+          ctx.translate(p.x, p.y);
+          ctx.rotate(p.rot);
+          ctx.fillStyle = p.color;
+          ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size);
+          ctx.restore();
+        });
+        if (frames < 140) {
+          requestAnimationFrame(stepConfetti);
+        } else {
+          ctx.clearRect(0, 0, c.width, c.height);
+        }
+      }
+      stepConfetti();
+    }
+
+    /* =========================================================================
+       11. BOOTSTRAP APPLICATION ON WINDOW LOAD
+    ========================================================================= */
+    window.onload = function () {
+      loadSavedProgress();
+      initVoxelWorld();
+      initCanvasDragHandlers();
+      setScreen('main-menu');
+      animateLoop();
+    };
+  </script>
+</body>
+</html>
